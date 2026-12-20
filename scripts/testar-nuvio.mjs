@@ -94,6 +94,14 @@ confere('juntos: o tempo a dar é o do Stremio', j.tt0111161.tempoReal, 2 * 8520
 confere('juntos: a data certa ganha à do lote', [j.tt1000001.quando, j.tt1000000.quando], [dia(9), null]);
 confere('juntos: visto numa conta não fica a meio', juntos.porAcabar.map((f) => [f.id, f.em]), [['tt0080684', ['stremio']]]);
 confere('juntos: nome do filme e não o id', j.tt0133093.nome, 'The Matrix');
+// Ao clicar, cada filme abre na app onde foi visto mais recentemente.
+confere('juntos: abre na app da vez mais recente', [j.tt0111161.app, j.tt0068646.app, j.tt0120737.app], ['nuvio', 'nuvio', 'stremio']);
+confere('juntos: um filme a meio abre na sua app', juntos.porAcabar.map((f) => f.app), ['stremio']);
+const importado = juntarContas({
+  stremio: { vistos: [{ id: 'tt1', nome: 'A', vezes: 1, quando: dia(5), duracao: 0, tempoReal: 0 }] },
+  nuvio: { vistos: [{ id: 'tt1', nome: 'A', vezes: 1, quando: null, dataStremio: dia(30), duracao: 0, tempoReal: 0 }] },
+});
+confere('juntos: importado mais tarde noutra app, abre onde foi visto', importado.vistos[0].app, 'stremio');
 confere('juntos: ordem pela data', juntos.vistos.slice(0, 4).map((f) => f.id), ['tt0111161', 'tt0120737', 'tt0133093', 'tt0068646']);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');

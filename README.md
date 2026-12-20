@@ -27,12 +27,17 @@ Sign in with the app you use. If you use both, sign in with both: the dashboard 
 **Both together** — once you're in with one app, click **Add my Nuvio account** (or **Add my Stremio account**)
 above the numbers. A movie that's in both counts once, and a switch (**Stremio + Nuvio** / **Stremio** / **Nuvio**)
 shows the two together or one at a time. The **Watched on both** tile says how many movies are in both apps and how
-many in only one.
+many in only one. Clicking a movie opens it in the app you watched it on — the more recent one when it's in both.
 
 ## What it shows
 
 **In the dashboard** (in any web browser, for Stremio, Nuvio or both)
 
+- **Your year in review** — every December (and through January), a banner at the top opens a story of your year
+  in movies, one screen at a time: how many movies, and how the year compares with the last; hours and a calendar of
+  every day; the weekday and hour you watch, as a radial clock; your genres month by month; your directors as
+  bubbles; when your movies came out; ratings against runtime; your viewer profile on a radar; your movie of the
+  year; and a summary you can **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
 - **The headline numbers** — movies watched, hours of movies, movies this year, average IMDb rating, favourite
   genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
   how many movies are in both.
@@ -127,7 +132,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio and for joining the two
-apps, and `scripts/testar-linguas.mjs` for every text in every language.
+apps, `scripts/testar-retrospetiva.mjs` for the year in review, and `scripts/testar-linguas.mjs` for every text in every language.
 
 ## For developers
 
@@ -141,6 +146,7 @@ add-on. (The code and its comments are in Portuguese.)
 | `src/cartao.js` | The stat-card design (SVG), turned into PNG with [resvg](https://github.com/RazrFalcon/resvg) because Stremio's phone and TV apps don't show SVG |
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
+| `public/retrospetiva.js` | The year in review: its screens and charts (hand-made SVG), and the image to download |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |
 | `public/textos.js`, `textos-mais.js` | Every piece of text in the ten languages — shared by the dashboard and the Worker |
 | `src/demo.json` | Example library (real movies, made-up dates); regenerate it with `bun run demo` |
@@ -160,6 +166,7 @@ stremiostats.stream, kept for add-ons installed from it.
 
 **Add-on routes:** `/<cfg>/manifest.json`, `/<cfg>/catalog/movie/…`, `/<cfg>/meta/movie/mvest:….json`,
 `/<cfg>/configure` (dashboard). `<cfg>` is the encrypted key, or `demo` / `demo-en` / `demo-fr`… for the example.
+`/capa/<IMDb id>` serves a movie's poster from the same site, so the year-in-review image can draw it.
 
 ---
 

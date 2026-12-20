@@ -1,7 +1,8 @@
 // O painel: entrar na conta do Stremio ou do Nuvio, ler a biblioteca, ir
 // buscar os detalhes de cada filme ao Cinemeta e desenhar as estatísticas.
 
-import { lerBiblioteca, juntarContas, acertarVezes, resumoCompleto, maisRecente, maisAntigo, resumirMeta, partes, horasDe } from '/estatisticas.js';
+import { lerBiblioteca, juntarContas, acertarVezes, resumoCompleto, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
+import { prepararRetrospetiva, abrirRetrospetiva } from '/retrospetiva.js';
 import { textos, linguaDe, LINGUAS } from '/textos.js';
 import * as nuvio from '/nuvio.js';
 
@@ -38,6 +39,8 @@ const eDemo = (x) => /^demo(-[a-z]{2})?$/.test(x || '');
 const cfgDoStremio = caminho.length === 2 && caminho[1] === 'configure' && !eDemo(caminho[0]) ? caminho[0] : null;
 const parametros = new URLSearchParams(location.search);
 const pedeExemplo = eDemo(caminho[0]) || parametros.has('exemplo');
+// ?retrospetiva=2025 mostra a retrospetiva desse ano fora de dezembro e janeiro.
+const ANO_RETRO_PEDIDO = /^\d{4}$/.test(parametros.get('retrospetiva') || '') ? Number(parametros.get('retrospetiva')) : null;
 
 // ——— Língua ———
 
@@ -786,6 +789,8 @@ addEventListener('popstate', () => {
 // ——— Desenhar o painel ———
 
 let lista = { vistos: [], mostrados: 60 };
+let retro = null; // a retrospetiva do ano, quando há
+const nomeDaConta = () => (leStremio() && contas.stremio?.nome) || (leNuvio() && contas.nuvio?.nome) || '';
 
 function desenhar(r, vistos, porAcabar) {
   $('#aviso-demo').hidden = estado.modo !== 'demo';
@@ -793,8 +798,20 @@ function desenhar(r, vistos, porAcabar) {
   $('#opcao-revisoes').hidden = estado.modo === 'nuvio';
   $('#contar-revisoes').checked = contarRevisoes;
 
+  // A retrospetiva do ano: de 1 de dezembro ao fim de janeiro, numa faixa no topo.
+  const anoRetro = ANO_RETRO_PEDIDO ?? anoDaRetrospetiva(Date.now(), FUSO);
+  retro = anoRetro ? retrospetiva(vistos, anoRetro, { fuso: FUSO }) : null;
+  $('#faixa-retro').hidden = !retro?.total;
+  if (retro?.total) {
+    $('#faixa-ano').textContent = retro.ano;
+    $('#faixa-titulo').textContent = t.retro_faixa(retro.ano);
+    $('#faixa-sub').textContent = t.retro_faixa_sub(t.filmes(retro.total), t.numero(Math.round(retro.minutos / 60)));
+    $('#faixa-capas').innerHTML = retro.top.slice(0, 4).filter((f) => f.poster)
+      .map((f, i) => `<img src="${esc(f.poster)}" alt="" loading="lazy" style="--i:${i}" onerror="this.remove()">`).join('');
+  }
+
   // O número grande
-  const nome = (leStremio() && contas.stremio?.nome) || (leNuvio() && contas.nuvio?.nome) || '';
+  const nome = nomeDaConta();
   $('#ola').textContent = nome ? t.ola(nome) : t.ja_viste;
   $('#total').innerHTML = `${t.numero(r.total)}<small>${esc(t.filme_palavra(r.total))}</small>`;
   const horasCinema = Math.round(r.minutosVistos / 60);
@@ -919,7 +936,7 @@ function desenhar(r, vistos, porAcabar) {
     r.maisAntigo && [t.d_antigo, r.maisAntigo, t.estreou(r.maisAntigo.ano)],
     maisRevisto && [t.d_revisto, maisRevisto, t.visto_vezes(t.vezes(maisRevisto.vezes))],
   ].filter(Boolean);
-  $('#destaques').innerHTML = destaques.map(([etiqueta, f, det]) => `<a class="destaque" href="${linkStremio(f.id)}" title="${esc(t.abrir_stremio)}">
+  $('#destaques').innerHTML = destaques.map(([etiqueta, f, det]) => `<a class="destaque" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
       <span class="etiqueta">${esc(etiqueta)}</span>${capa(f)}
       <span class="titulo">${esc(f.nome)}</span><span class="det">${esc(det)}</span></a>`).join('')
     || semDados();
@@ -928,7 +945,7 @@ function desenhar(r, vistos, porAcabar) {
   $('#cartao-meio').hidden = !porAcabar.length;
   $('#meio').innerHTML = porAcabar.slice(0, 12).map((f) => {
     const visto = t.pct_visto(Math.round(f.progresso * 100));
-    return `<a class="filme" href="${linkStremio(f.id)}" title="${esc(t.continuar_stremio)}">
+    return `<a class="filme" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'continuar_stremio'))}">
       ${capa(f, `<span class="meio" aria-label="${esc(visto)}"><i style="width:${f.progresso * 100}%"></i></span>`)}
       <span class="titulo">${esc(f.nome)}</span><span class="det">${esc(visto)}</span></a>`;
   }).join('');
@@ -951,10 +968,17 @@ function desenhar(r, vistos, porAcabar) {
   desenharLista();
 }
 
-// Abre o filme na aplicação da conta aberta.
-const linkStremio = (id) => (estado.modo === 'nuvio'
-  ? `nuvio://meta?type=movie&id=${encodeURIComponent(id)}`
-  : `stremio:///detail/movie/${encodeURIComponent(id)}/${encodeURIComponent(id)}`);
+// Cada filme abre na aplicação onde foi visto: com as duas contas, a da vez mais
+// recente (f.app, de juntarContas); com uma, a dessa conta.
+const appDe = (f) => f.app || contaAberta();
+const linkFilme = (f) => (appDe(f) === 'nuvio'
+  ? `nuvio://meta?type=movie&id=${encodeURIComponent(f.id)}`
+  : `stremio:///detail/movie/${encodeURIComponent(f.id)}/${encodeURIComponent(f.id)}`);
+// "Abrir no Stremio" ou "Abrir no Nuvio", conforme a aplicação do filme.
+const textoDaApp = (f, chave) => textosDe(appDe(f))[chave];
+
+prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio') });
+$('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta() }); });
 
 function capa(f, extra = '') {
   return `<span class="capa"><span class="sem-capa">${esc(f.nome)}</span>${
@@ -993,7 +1017,7 @@ function desenharLista() {
 function cartaoFilme(f) {
   const p = f.quando ? partes(f.quando, FUSO) : null;
   const quando = p ? `${p.dia} ${t.mesesCurtos[p.mes - 1]} ${p.ano}` : t.sem_data;
-  return `<a class="filme" href="${linkStremio(f.id)}" title="${esc(t.abrir_stremio)}">
+  return `<a class="filme" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
       ${capa(f)}<span class="titulo">${esc(f.nome)}</span>
       <span class="det">${[f.ano, f.nota && `★ ${t.decimal(f.nota)}`, quando].filter(Boolean).map(esc).join(' · ')}</span></a>`;
 }

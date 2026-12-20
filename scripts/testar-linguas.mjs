@@ -6,7 +6,7 @@ import { textos, LINGUAS, linguaDe } from '../public/textos.js';
 const base = textos('pt');
 // Ferramentas com argumentos próprios (datas, códigos…), testadas à parte mais abaixo.
 const FERRAMENTAS = new Set(['mesAno', 'dataLonga', 'genero', 'pais', 'periodo', 'hora', 'noDia', 'numero', 'decimal']);
-const TAMANHOS = { c_vazio: 4, c_painel: 5, c_sessao: 6, ordens: 4, csv_colunas: 9, meses: 12, mesesCurtos: 12, dias: 7, diasCurtos: 7, periodos: 4 };
+const TAMANHOS = { c_vazio: 4, c_painel: 5, c_sessao: 6, ordens: 4, csv_colunas: 9, meses: 12, mesesCurtos: 12, dias: 7, diasCurtos: 7, periodos: 4, retro_eixos: 5 };
 let falhas = 0;
 const falha = (l, msg) => { falhas++; console.log(`FALHA [${l}] ${msg}`); };
 

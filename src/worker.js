@@ -14,6 +14,7 @@
 //   /<cfg>/configure                     o painel (botão "Configurar" do Stremio)
 //   /api/ligar                           cria o <cfg> (a partir da chave de sessão ou de outro <cfg>)
 //   /cartao.png (e /cartao.svg)          capa dos cartões de estatísticas
+//   /capa/<id do IMDb>                   capa de um filme, para a imagem da retrospetiva
 //
 // <cfg> = "demo" (ou "demo-en", "demo-fr"…) usa a biblioteca de exemplo em src/demo.json.
 
@@ -31,7 +32,7 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.4.0';
+const VERSAO = '1.5.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/movie/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
@@ -81,6 +82,7 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   if (partes[0] === 'manifest.json') return json(manifesto(origem, null, textos(linguaDoPedido(pedido))));
   if (partes[0] === 'cartao.svg') return cartaoSvg(url.searchParams);
   if (partes[0] === 'cartao.png') return cartaoPng(pedido, url, contexto);
+  if (partes[0] === 'capa' && /^tt\d+$/.test(partes[1] || '')) return capaFilme(pedido, partes[1], contexto);
   if (partes[0] === 'configure') return painel(env, origem);
   if (partes[0] === 'api' && partes[1] === 'ligar' && pedido.method === 'POST') {
     const { authKey, cfg: outro, fuso, lingua, revisoes } = await pedido.json().catch(() => ({}));
@@ -329,6 +331,23 @@ async function cartaoPng(pedido, url, contexto) {
   // O conteúdo depende só do endereço, por isso pode ficar guardado muito tempo.
   const resposta = new Response(png, {
     headers: { ...CORS, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=2592000, immutable' },
+  });
+  contexto.waitUntil(cache.put(pedido, resposta.clone()));
+  return resposta;
+}
+
+// A capa de um filme, servida a partir daqui: o servidor das capas não deixa
+// usá-las num canvas de outro sítio, e a retrospetiva desenha a do filme do
+// ano na imagem que se descarrega. Só ids do IMDb, para não servir de
+// intermediário a um endereço qualquer.
+async function capaFilme(pedido, id, contexto) {
+  const cache = caches.default;
+  const guardado = await cache.match(pedido);
+  if (guardado) return guardado;
+  const original = await fetch(`https://images.metahub.space/poster/medium/${id}/img`);
+  if (!original.ok) return new Response('Não encontrado', { status: 404, headers: CORS });
+  const resposta = new Response(original.body, {
+    headers: { ...CORS, 'Content-Type': original.headers.get('Content-Type') || 'image/jpeg', 'Cache-Control': 'public, max-age=604800' },
   });
   contexto.waitUntil(cache.put(pedido, resposta.clone()));
   return resposta;

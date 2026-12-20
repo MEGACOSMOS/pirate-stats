@@ -115,6 +115,14 @@
         <button class="botao" id="demo-entrar" data-t="demo_entrar">Ver os meus filmes</button>
       </div>
 
+      <!-- A retrospetiva do ano (dezembro e janeiro): abre a janela #janela-retro. -->
+      <button type="button" class="faixa-retro" id="faixa-retro" hidden>
+        <span class="faixa-ano" id="faixa-ano" aria-hidden="true"></span>
+        <span class="faixa-texto"><strong id="faixa-titulo"></strong><span id="faixa-sub"></span></span>
+        <span class="faixa-capas" id="faixa-capas" aria-hidden="true"></span>
+        <span class="faixa-ir" aria-hidden="true">→</span>
+      </button>
+
       <div class="heroi">
         <div class="rotulo" id="ola"></div>
         <div class="numero" id="total"></div>
@@ -219,6 +227,18 @@
       </div>
     </div>
     <div class="filmes" id="pagina-filmes"></div>
+  </dialog>
+
+  <!-- A retrospetiva do ano: ecrãs desenhados por retrospetiva.js. -->
+  <dialog id="janela-retro" class="retro">
+    <div class="retro-cima">
+      <div class="retro-barras" id="retro-barras"></div>
+      <button class="retro-fechar" id="retro-fechar" type="button" aria-label="Fechar">×</button>
+    </div>
+    <div class="retro-palco" id="retro-palco"></div>
+    <button class="retro-seta retro-ant" id="retro-ant" type="button" aria-label="Anterior">‹</button>
+    <button class="retro-seta retro-seg" id="retro-seg" type="button" aria-label="Seguinte">›</button>
+    <div class="retro-dica" id="retro-dica" role="tooltip" hidden></div>
   </dialog>
 
   <dialog id="janela-instalar">
