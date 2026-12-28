@@ -16,7 +16,8 @@
 import { partes, posterDe } from './estatisticas.js';
 
 // 1: até à 1.8.0, sem as vezes das séries e só com o tempo a dar dos filmes.
-const VERSAO = 2;
+// 2: na 1.9.0, com o tempo a dar e a data mais antiga dos filmes e das séries juntos.
+const VERSAO = 3;
 const HORA = 3600000;
 const MODOS = ['conta', 'nuvio', 'juntos'];
 const CONTAS = ['stremio', 'nuvio'];
@@ -181,8 +182,7 @@ const lerVezes = (l) => (l.bits(1) ? l.livre(2) + 2 : 1);
 // ——— O link ———
 
 // lido: { vistos, series } já com as contas do painel feitas (vezes, minutos).
-// desde: a data mais antiga do histórico (o "desde fevereiro de 2023" do topo).
-export function criarPartilha({ vistos, series }, { metas = {}, fuso = 'UTC', modo = 'conta', nome = '', desde = null, agora = Date.now() } = {}) {
+export function criarPartilha({ vistos, series }, { metas = {}, fuso = 'UTC', modo = 'conta', nome = '', agora = Date.now() } = {}) {
   // A hora do relógio de quem partilha, em horas desde 1970.
   const relogio = (ms) => {
     const p = partes(ms, fuso);
@@ -199,9 +199,20 @@ export function criarPartilha({ vistos, series }, { metas = {}, fuso = 'UTC', mo
   e.bits(criado, 24);
   e.livre(criado - inicio, 7);
   e.bits(larguraHora, 5);
-  e.livre(desde ? Math.max(0, Math.floor(criado / 24) - Math.floor(relogio(desde) / 24)) + 1 : 0, 7); // em dias
+  // Os totais dos filmes e, a seguir ao nome, os das séries: a data mais antiga (o "desde
+  // fevereiro de 2023" do topo), em dias, e o tempo a dar, em minutos.
+  const [filmes, eSeries] = [vistos, series].map((lista) => {
+    const desde = lista.flatMap((x) => [x.quando, x.adicionado]).filter(Boolean).reduce((a, b) => Math.min(a, b), Infinity);
+    return {
+      dias: desde < Infinity ? Math.max(0, Math.floor(criado / 24) - Math.floor(relogio(desde) / 24)) + 1 : 0,
+      minutos: Math.round(lista.reduce((s, x) => s + (x.tempoReal || 0), 0) / 60000),
+    };
+  });
+  e.livre(filmes.dias, 7);
   e.texto([...nome.trim()].slice(0, MAX_NOME).join(''));
-  e.livre(Math.round([...vistos, ...series].reduce((s, x) => s + (x.tempoReal || 0), 0) / 60000), 7);
+  e.livre(filmes.minutos, 7);
+  e.livre(eSeries.dias, 7);
+  e.livre(eSeries.minutos, 7);
   const comum = { metas, relogio, inicio, larguraHora, juntos };
   escreverTitulos(e, vistos, {
     ...comum,
@@ -254,9 +265,10 @@ export function lerPartilha(hash) {
   const criado = l.bits(24);
   const inicio = criado - l.livre(7);
   const larguraHora = l.bits(5);
-  const dias = l.livre(7);
+  const filmes = { dias: l.livre(7) };
   const nome = l.texto().slice(0, MAX_NOME * 2);
-  const tempoReal = l.livre(7) * 60000;
+  filmes.minutos = l.livre(7);
+  const eSeries = versao > 2 ? { dias: l.livre(7), minutos: l.livre(7) } : null;
   const comum = { inicio, larguraHora, juntos: modo === 'juntos' };
   let comData = 0;
   const vistos = lerTitulos(l, {
@@ -271,7 +283,7 @@ export function lerPartilha(hash) {
   const series = lerTitulos(l, {
     ...comum, tipo: 'series',
     extra: (s) => {
-      s.vezes = versao > 1 ? lerVezes(l) : 1;
+      s.vezes = versao > 1 ? lerVezes(l) : 0; // 0: não se sabe
       s.tempoReal = 0;
       s.episodios = l.livre(5);
       const quantas = l.livre(2);
@@ -294,16 +306,20 @@ export function lerPartilha(hash) {
       });
     },
   });
-  // O total do tempo a dar e a data mais antiga são de todo o histórico. Nos links
-  // antigos, o tempo é só o dos filmes: com séries, não serve.
-  const primeiro = vistos[0] || series[0];
-  if (primeiro) {
-    primeiro.tempoReal = versao === 1 && series.length ? 0 : tempoReal;
-    primeiro.adicionado = dias ? (Math.floor(criado / 24) - (dias - 1)) * 24 * HORA : null;
-  }
+  // Os totais são de todos os filmes, e de todas as séries: ficam no primeiro de cada lista.
+  // Nos links antigos são dos dois juntos (porSeparar), e o tempo da versão 1, que era só o
+  // dos filmes, não serve se houver séries.
+  const guardar = (titulo, { dias, minutos }) => {
+    if (!titulo) return;
+    titulo.tempoReal = minutos * 60000;
+    titulo.adicionado = dias ? (Math.floor(criado / 24) - (dias - 1)) * 24 * HORA : null;
+  };
+  if (versao === 1 && series.length) filmes.minutos = 0;
+  guardar(vistos[0] || (eSeries ? null : series[0]), filmes);
+  if (eSeries) guardar(series[0], eSeries);
   const recente = (a, b) => (b.quando || 0) - (a.quando || 0);
   return {
-    modo, nome, criado: criado * HORA,
+    modo, nome, criado: criado * HORA, porSeparar: !eSeries && vistos.length > 0 && series.length > 0,
     lido: { vistos: vistos.sort(recente), porAcabar: [], series: series.sort((a, b) => b.episodios - a.episodios || recente(a, b)) },
   };
 }

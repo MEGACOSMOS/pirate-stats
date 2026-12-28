@@ -17,12 +17,13 @@ tt0993846 tt2380307 tt4633694 tt7286456 tt6966692 tt1392190 tt2267998 tt1130884 
 tt0118715 tt0107290 tt0120338 tt3783958 tt5013056 tt1856101 tt0083658 tt0081505 tt0062622`
   .split(/\s+/).filter(Boolean);
 const POR_ACABAR = ['tt0499549', 'tt0848228', 'tt0758758'];
-// Séries: [id, episódios vistos (do primeiro em diante), quando se viu o último, quantas vezes].
+// Séries: [id, episódios vistos (do primeiro em diante), quando se viu o último, quantas vezes,
+// que parte do seguinte já se viu].
 const SERIES = [
   ['tt0903747', 62, '2024-02-18T22:40:12.308Z'], ['tt0944947', 40, '2023-11-05T23:10:47.915Z'], ['tt0386676', 74, '2025-08-23T21:15:33.472Z'],
   ['tt7366338', 5, '2025-01-12T22:05:51.126Z', 2], ['tt11280740', 19, '2026-03-22T22:30:08.654Z'], ['tt4574334', 34, '2026-01-10T23:20:26.781Z'],
-  ['tt3581920', 16, '2026-06-01T21:50:39.237Z'], ['tt2861424', 21, '2026-09-13T20:35:14.569Z'], ['tt10919420', 9, '2026-07-04T22:10:58.843Z'],
-  ['tt0141842', 13, '2025-04-27T21:00:21.390Z'],
+  ['tt3581920', 16, '2026-06-01T21:50:39.237Z'], ['tt2861424', 21, '2026-09-13T20:35:14.569Z', 1, 0.4], ['tt10919420', 9, '2026-07-04T22:10:58.843Z'],
+  ['tt0141842', 13, '2025-04-27T21:00:21.390Z'], ['tt1190634', 0, '2026-09-27T22:15:42.618Z', 1, 0.35],
 ];
 
 let semente = 20261007;
@@ -98,20 +99,25 @@ for (const id of POR_ACABAR) {
   const { name, min } = await meta(id);
   biblioteca.push(item(id, name, min, { vezes: 0, parado: 0.2 + aleatorio() * 0.5 }));
 }
-for (const [id, vistos, ultima, vezes = 1] of SERIES) {
+for (const [id, vistos, ultima, vezes = 1, parte = 0] of SERIES) {
   const { name, min, videos } = await meta(id, 'series');
   const episodios = videos.filter((v) => v.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
-  const ultimo = episodios[vistos - 1].id;
+  const ultimo = episodios[vistos - 1]?.id;
+  const seguinte = episodios[vistos];
+  const haSeguinte = !!seguinte && Date.parse(seguinte.released) <= Date.parse(ultima);
   // Os episódios vistos, como o Stremio os guarda: um bit por episódio (ver lerSeries).
   const bits = new Uint8Array(Math.ceil(episodios.length / 8));
   for (let i = 0; i < vistos; i++) bits[i >> 3] |= 1 << (i % 8);
   const s = item(id, name, min, { vezes: vistos * vezes });
   Object.assign(s, { type: 'series', _ctime: new Date(Date.parse(ultima) - 90 * 864e5).toISOString(), _mtime: new Date(ultima).toISOString() });
-  // Ao mudar de episódio, o Stremio soma outra vez o tempo do anterior (ver lerSeries).
+  // No fim de um episódio, o Stremio passa ao seguinte, se já estreou (ver lerEmCurso). Ao mudar
+  // de episódio, soma outra vez o tempo do anterior (ver lerSeries).
+  const visto = Math.round((haSeguinte ? parte : 1) * min * 60000); // do episódio onde se vai
   Object.assign(s.state, {
-    lastWatched: new Date(ultima).toISOString(), video_id: ultimo,
-    overallTimeWatched: (2 * vistos * vezes - 1) * min * 60000, timeWatched: min * 60000,
-    watched: `${ultimo}:${vistos}:${deflateSync(bits).toString('base64')}`,
+    lastWatched: new Date(ultima).toISOString(), video_id: haSeguinte ? seguinte.id : ultimo,
+    timeOffset: haSeguinte ? visto || 1 : 0, timeWatched: visto,
+    overallTimeWatched: (2 * vistos * vezes - (haSeguinte ? 0 : 2)) * min * 60000 + visto, flaggedWatched: haSeguinte ? 0 : 1,
+    watched: vistos ? `${ultimo}:${vistos}:${deflateSync(bits).toString('base64')}` : null,
   });
   s.behaviorHints.defaultVideoId = null;
   biblioteca.push(s);

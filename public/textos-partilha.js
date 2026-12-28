@@ -4,7 +4,7 @@
 export const DE_OUTRO = {
   pt: {
     g_realizadores_sub: 'Os mais vistos.',
-    g_lista: 'Todos os filmes vistos',
+    g_lista: 'Tudo o que foi visto',
     ano_aria: 'Ano em que foi visto',
     rodape: 'Dados do Stremio, do Cinemeta e da Wikidata; fotografias da Wikipédia. Esta página não é do Stremio.',
     sem_filmes: 'Não há filmes vistos nesta página.',
@@ -31,7 +31,7 @@ export const DE_OUTRO = {
   },
   en: {
     g_realizadores_sub: 'The most watched.',
-    g_lista: 'All the movies watched',
+    g_lista: 'Everything watched',
     ano_aria: 'Year watched',
     rodape: 'Data from Stremio, Cinemeta and Wikidata; photos from Wikipedia. This page is not made by Stremio.',
     sem_filmes: 'There are no watched movies on this page.',
@@ -58,7 +58,7 @@ export const DE_OUTRO = {
   },
   fr: {
     g_realizadores_sub: 'Les plus vus.',
-    g_lista: 'Tous les films vus',
+    g_lista: 'Tout ce qui a été vu',
     ano_aria: 'Année de visionnage',
     rodape: 'Données de Stremio, de Cinemeta et de Wikidata ; photos de Wikipédia. Cette page n’est pas faite par Stremio.',
     sem_filmes: 'Il n’y a pas de films vus sur cette page.',
@@ -85,7 +85,7 @@ export const DE_OUTRO = {
   },
   es: {
     g_realizadores_sub: 'Los más vistos.',
-    g_lista: 'Todas las películas vistas',
+    g_lista: 'Todo lo visto',
     ano_aria: 'Año en que se vio',
     rodape: 'Datos de Stremio, de Cinemeta y de Wikidata; fotos de Wikipedia. Esta página no es de Stremio.',
     sem_filmes: 'No hay películas vistas en esta página.',
@@ -112,7 +112,7 @@ export const DE_OUTRO = {
   },
   it: {
     g_realizadores_sub: 'I più visti.',
-    g_lista: 'Tutti i film visti',
+    g_lista: 'Tutto ciò che è stato visto',
     ano_aria: 'Anno di visione',
     rodape: 'Dati da Stremio, Cinemeta e Wikidata; foto da Wikipedia. Questa pagina non è di Stremio.',
     sem_filmes: 'Non ci sono film visti in questa pagina.',
@@ -139,8 +139,8 @@ export const DE_OUTRO = {
   },
   de: {
     g_realizadores_sub: 'Die meistgesehenen.',
-    g_lista: 'Alle gesehenen Filme',
-    ano_aria: 'Jahr, in dem der Film gesehen wurde',
+    g_lista: 'Alles, was gesehen wurde',
+    ano_aria: 'Jahr, in dem es gesehen wurde',
     rodape: 'Daten aus Stremio, von Cinemeta und Wikidata, Fotos aus Wikipedia. Diese Seite stammt nicht von Stremio.',
     sem_filmes: 'Auf dieser Seite gibt es keine gesehenen Filme.',
     t_duracao: 'die Länge von allem, was gesehen wurde',
@@ -166,8 +166,8 @@ export const DE_OUTRO = {
   },
   nl: {
     g_realizadores_sub: 'De meest bekeken.',
-    g_lista: 'Alle bekeken films',
-    ano_aria: 'Jaar waarin de film is bekeken',
+    g_lista: 'Alles wat is bekeken',
+    ano_aria: 'Jaar waarin het is bekeken',
     rodape: 'Gegevens uit Stremio, van Cinemeta en Wikidata; foto’s van Wikipedia. Deze pagina is niet van Stremio.',
     sem_filmes: 'Er staan geen bekeken films op deze pagina.',
     t_duracao: 'de lengte van alles wat is bekeken',
@@ -193,11 +193,11 @@ export const DE_OUTRO = {
   },
   pl: {
     g_realizadores_sub: 'Najczęściej oglądani.',
-    g_lista: 'Wszystkie obejrzane filmy',
+    g_lista: 'Historia oglądania',
     ano_aria: 'Rok obejrzenia',
     rodape: 'Dane ze Stremio, z Cinemeta i z Wikidanych; zdjęcia z Wikipedii. Ta strona nie należy do Stremio.',
     sem_filmes: 'Na tej stronie nie ma obejrzanych filmów.',
-    t_duracao: 'łączna długość obejrzanych filmów i seriali',
+    t_duracao: 'łączna długość wszystkiego, co obejrzano',
     t_revistos_nota: 'obejrzane więcej niż raz (szacunkowo)',
     ves_mais: (dia) => `Najwięcej seansów przypada ${dia}.`,
     sub_horas: (periodo) => `O której kończy się oglądanie — zwykle ${periodo}.`,
@@ -220,7 +220,7 @@ export const DE_OUTRO = {
   },
   tr: {
     g_realizadores_sub: 'En çok izlenenler.',
-    g_lista: 'İzlenen tüm filmler',
+    g_lista: 'İzlenen her şey',
     ano_aria: 'İzlendiği yıl',
     rodape: 'Veriler Stremio’dan, Cinemeta’dan ve Vikiveri’den, fotoğraflar Vikipedi’den. Bu sayfa Stremio’ya ait değildir.',
     sem_filmes: 'Bu sayfada izlenen film yok.',
@@ -247,7 +247,7 @@ export const DE_OUTRO = {
   },
   br: {
     g_realizadores_sub: 'Os mais vistos.',
-    g_lista: 'Todos os filmes vistos',
+    g_lista: 'Tudo o que foi visto',
     ano_aria: 'Ano em que foi visto',
     rodape: 'Dados do Stremio, do Cinemeta e do Wikidata; fotos da Wikipédia. Esta página não é do Stremio.',
     sem_filmes: 'Não há filmes vistos nesta página.',

@@ -4,7 +4,7 @@
 // src/types/library/library_item.rs), ramo development, outubro de 2026.
 // Correr com: bun scripts/testar-registos.mjs
 import { deflateSync } from 'node:zlib';
-import { lerBiblioteca, lerSeries, acertarVezes, acertarEpisodios } from '../public/estatisticas.js';
+import { lerBiblioteca, lerSeries, lerEmCurso, seriesAMeio, acertarVezes, acertarEpisodios } from '../public/estatisticas.js';
 
 const MIN = 60000;
 const DUR = 120 * MIN; // filme de 2 h
@@ -87,15 +87,51 @@ class Filme {
 class Serie extends Filme {
   duracao = 50 * MIN;
   bits = new Uint8Array(4); // até 32 episódios
-  constructor(id, opcoes) {
+  // estreados: quantos episódios já estrearam (sem ele, nunca há seguinte).
+  constructor(id, { estreados = 0, ...opcoes } = {}) {
     super(id, opcoes);
+    this.estreados = estreados;
     this.item.type = 'series';
     this.item.state.lastWatched = this.item._ctime.replace('00Z', '07.345Z'); // a de quando foi para a biblioteca
   }
+  // O campo começa pelo mais adiantado dos episódios vistos (stremio-watched-bitfield).
+  visto(n) { return !!(this.bits[(n - 1) >> 3] & (1 << ((n - 1) % 8))); }
   marcarBit(n) {
     this.bits[(n - 1) >> 3] |= 1 << ((n - 1) % 8);
-    this.item.state.watched = `${this.item._id}:1:${n}:${n}:${deflateSync(this.bits).toString('base64')}`;
+    let ultimo = this.bits.length * 8;
+    while (!this.visto(ultimo)) ultimo -= 1;
+    this.item.state.watched = `${this.item._id}:1:${ultimo}:${ultimo}:${deflateSync(this.bits).toString('base64')}`;
   }
+  // library_item.rs, advance_to_video: a série passa a estar no episódio n.
+  avancar(n) {
+    Object.assign(this.item.state, {
+      video_id: `${this.item._id}:1:${n}`, overallTimeWatched: this.item.state.overallTimeWatched + this.item.state.timeWatched,
+      timeWatched: 0, flaggedWatched: 0, timeOffset: 1,
+    });
+  }
+  // player.rs, item_state_update: depois dos créditos, passa ao seguinte, se já estreou.
+  fechar() {
+    const s = this.item.state;
+    if (s.timeOffset <= s.duration * 0.9) return;
+    s.timeOffset = 0;
+    const n = Number(this.video.split(':')[2]) + 1;
+    if (n <= this.estreados) this.avancar(n);
+  }
+  // library_item.rs, reconcile_series_resume_after_watched_change: marcar a temporada passa ao
+  // primeiro por ver, ou tira a série de "Continuar a ver" se não houver nenhum.
+  marcarTemporada(ate, estreia) {
+    this.marcarEpisodios(1, ate, estreia);
+    const s = this.item.state;
+    if (!s.video_id) return this;
+    let n = Number(s.video_id.split(':')[2]);
+    if (!this.visto(n)) return this;
+    while (n <= this.estreados && this.visto(n)) n += 1;
+    if (n <= this.estreados) this.avancar(n);
+    else s.timeOffset = 0;
+    return this;
+  }
+  // ActionLibrary::RewindLibraryItem: tirar de "Continuar a ver".
+  dispensar() { this.item.state.timeOffset = 0; return this; }
   aoPassarDos70() { this.marcarBit(Number(this.video.split(':')[2])); }
   verEpisodio(n, inicio, ate = 0.97) {
     this.video = `${this.item._id}:1:${n}`;
@@ -277,6 +313,87 @@ noTmdb.item.behaviorHints = { defaultVideoId: 'tt0133093' };
 verifica('o mesmo filme em dois catálogos',
   lerBiblioteca([noTmdb.item, new Filme('tt0133093').ver('2025-03-10T20:00:00Z', 0.97).item]).vistos.map((f) => [f.id, f.idApp, f.vezes, new Date(f.quando).toISOString().slice(0, 10)]),
   [['tt0133093', 'tmdb:603', 2, '2026-03-10']]);
+
+// ——— Séries por acabar ———
+
+// O que o Cinemeta diz de uma série com uma temporada de n episódios, um por semana desde 2024.
+const deUmaTemporada = (n, dia1 = '2024-01-01') => ({ tt0000001: { n: 'Uma série', s: [[1, n]], e: Array.from({ length: n }, (_, i) => dias(dia1)[0] + 7 * i) } });
+const AGORA = Date.parse('2026-12-28T12:00:00Z');
+const aMeio = async (serie, metas = deUmaTemporada(8), agora = AGORA) =>
+  seriesAMeio(await lerEmCurso([serie.item].flat()), metas, agora).map((s) => [s.temporada, s.episodio, s.faltam, Math.round(s.progresso * 1000) / 1000]);
+const de8 = () => new Serie('tt0000001', { estreados: 8 });
+const vistosAte = (n, serie = de8()) => {
+  for (let i = 1; i <= n; i++) serie.verEpisodio(i, `2026-03-${String(9 + i).padStart(2, '0')}T20:00:03.120Z`);
+  return serie;
+};
+
+// 30. Só começada: o primeiro episódio aos 40 %. Ainda não conta como vista, mas ficou a meio.
+const comecada = de8().verEpisodio(1, '2026-03-10T20:00:03.120Z', 0.4);
+verifica('só começada: T1 E1, faltam os 8', await aMeio(comecada), [[1, 1, 8, 0.05]]);
+verifica('e não conta como vista', await leituraSerie(comecada), null);
+
+// 31. Vistos três: o Stremio já está no quarto, à espera.
+verifica('vistos três: T1 E4, faltam 5', await aMeio(vistosAte(3)), [[1, 4, 5, 0.375]]);
+verifica('e contam os três, uma vez, com o tempo certo', await leituraSerie(vistosAte(3)), { episodios: 3, vezes: 1, data: '2026-03-12T20:48', minutos: 146 });
+
+// 32. Vistos três e o quarto até metade.
+verifica('o quarto até metade', await aMeio(vistosAte(3).verEpisodio(4, '2026-03-20T20:00:03.120Z', 0.5)), [[1, 4, 5, 0.438]]);
+
+// 33. Fechar aos 75 %: o Stremio dá o episódio como visto, mas não passa ao seguinte.
+verifica('fechado aos 75 %: vai-se no seguinte', await aMeio(vistosAte(2).verEpisodio(3, '2026-03-20T20:00:03.120Z', 0.75)), [[1, 4, 5, 0.375]]);
+
+// 34. Tirada de "Continuar a ver", ou da biblioteca: não fica a meio.
+verifica('tirada de "Continuar a ver"', await aMeio(vistosAte(3).dispensar()), []);
+verifica('tirada a meio de um episódio', await aMeio(vistosAte(3).verEpisodio(4, '2026-03-20T20:00:03.120Z', 0.5).dispensar()), []);
+verifica('tirada da biblioteca', await aMeio(vistosAte(3).tirarDaBiblioteca()), []);
+
+// 35. Vista sem estar na biblioteca (temporária no Stremio): fica a meio.
+verifica('fora da biblioteca', await aMeio(vistosAte(1, new Serie('tt0000001', { estreados: 8, naBiblioteca: false }))), [[1, 2, 7, 0.125]]);
+
+// 36. Vista toda: acabou. E a rever a partir do princípio também não fica a meio, como nos filmes.
+verifica('vista toda', await aMeio(vistosAte(8)), []);
+verifica('vista toda e a rever', await aMeio(vistosAte(8).verEpisodio(1, '2026-06-01T20:00:03.120Z').verEpisodio(2, '2026-06-02T20:00:03.120Z', 0.5)), []);
+
+// 37. Em dia com o que tinha estreado, até estrear outro.
+const emDia = vistosAte(8);
+const dez = deUmaTemporada(10, '2026-01-27'); // o oitavo a 17 de março, o dia em que foi visto, e o nono a 24
+verifica('em dia: nada por ver', await aMeio(emDia, dez, Date.parse('2026-03-23T12:00:00Z')), []);
+verifica('estreou outro: T1 E9, falta 1', await aMeio(emDia, dez, Date.parse('2026-03-24T12:00:00Z')), [[1, 9, 1, 0.889]]);
+
+// 38. Marcada à mão sem nunca ter estado a dar: não está em "Continuar a ver".
+verifica('episódios marcados, nunca vista', await aMeio(de8().marcarEpisodios(1, 5, '2024-02-01T00:00:00Z')), []);
+verifica('a série inteira marcada', await aMeio(vistosAte(3).marcar('2026-04-02T10:00:09.100Z')), []);
+verifica('vistos dois e marcada a temporada toda', await aMeio(vistosAte(2).marcarTemporada(8, '2024-02-19T00:00:00Z')), []);
+verifica('vistos dois e marcados até ao quinto: passa ao sexto', await aMeio(vistosAte(2).marcarTemporada(5, '2024-01-29T00:00:00Z')), [[1, 6, 3, 0.625]]);
+
+// 39. Sem os detalhes do Cinemeta: o episódio onde se vai e quanto se viu dele, sem saber quantos faltam.
+verifica('sem Cinemeta', await aMeio(vistosAte(3).verEpisodio(4, '2026-03-20T20:00:03.120Z', 0.5), {}), [[1, 4, null, 0.5]]);
+verifica('sem Cinemeta, em dia', await aMeio(vistosAte(8), {}), []);
+
+// 40. Com várias temporadas: do fim de uma passa-se à primeira da outra, e os especiais (T0) ficam de fora.
+const emCurso = (atual, ultimo) => [{ id: 'tt0000001', tipo: 'series', nome: 'tt0000001', quando: 1, atual, ultimo, parada: false }];
+const variasTemporadas = { tt0000001: { n: 'Uma série', s: [[1, 7], [2, 13], [3, 13]], e: Array.from({ length: 33 }, (_, i) => 15000 + i) } };
+const ver = (...x) => seriesAMeio(emCurso(...x), variasTemporadas, AGORA).map((s) => [s.nome, s.temporada, s.episodio, s.faltam]);
+verifica('depois da T1 E7 vem a T2 E1', ver(null, { t: 1, e: 7 }), [['Uma série', 2, 1, 26]]);
+verifica('a meio da segunda temporada', ver({ t: 2, e: 5, fracao: 0.5 }, { t: 2, e: 4 }), [['Uma série', 2, 5, 22]]);
+verifica('a rever um episódio antigo, contam os mais adiantados', ver({ t: 1, e: 3, fracao: 0.5 }, { t: 2, e: 13 }), [['Uma série', 1, 3, 13]]);
+verifica('um especial não tem lugar: só o episódio', ver({ t: 0, e: 2, fracao: 0.5 }, { t: 1, e: 7 }), [['Uma série', 0, 2, null]]);
+verifica('um especial depois de tudo visto', ver({ t: 0, e: 2, fracao: 0.5 }, { t: 3, e: 13 }), [['Uma série', 0, 2, null]]);
+const antes = JSON.stringify(emCurso(null, { t: 1, e: 7 }));
+const lida = JSON.parse(antes);
+seriesAMeio(lida, variasTemporadas, AGORA);
+verifica('ler não muda o que foi lido', JSON.stringify(lida), antes);
+
+// 41. A mesma série em dois catálogos: vai-se onde foi vista mais recentemente, contando os episódios dos dois.
+const noTmdb2 = new Serie('tmdb:1396', { estreados: 8 }).verEpisodio(1, '2026-05-10T20:00:03.120Z', 0.4);
+noTmdb2.item.state.video_id = 'tt0000001:1:5';
+verifica('a meio, em dois catálogos', await aMeio({ item: [vistosAte(3).item, noTmdb2.item] }), [[1, 5, 4, 0.55]]);
+
+// 42. Do Kitsu, o vídeo só traz o número do episódio, e o Cinemeta não conhece a série.
+const doKitsu = new Serie('kitsu:12', { estreados: 8 }).verEpisodio(5, '2026-05-10T20:00:03.120Z', 0.4);
+doKitsu.item.state.video_id = 'kitsu:12:5';
+verifica('do Kitsu: só o episódio', await aMeio(doKitsu), [[null, 5, null, 0.4]]);
+verifica('nada na biblioteca', seriesAMeio(await lerEmCurso(null), {}), []);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

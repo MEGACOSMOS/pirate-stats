@@ -14,9 +14,10 @@
 <body>
   <!-- Os textos em português são os de partida; painel.js troca-os pela língua escolhida (data-t). -->
   <header class="topo">
-    <div class="marca"><img src="/logo.png" alt="" width="32" height="32"><span data-t="titulo">Pirate Stats</span></div>
+    <div class="marca"><img src="/logo.svg" alt="" width="32" height="32"><span data-t="titulo">Pirate Stats</span></div>
+    <!-- Filmes, séries ou os dois, na página toda; em cada elemento, escolhe-se nas bolinhas dele. O menu é o mesmo (#menu-tipo). -->
+    <button type="button" class="tag" id="filtro-tipo" data-elemento="tudo" aria-haspopup="menu" aria-expanded="false" hidden></button>
     <select id="lingua" class="lingua" data-t-aria="lingua_rotulo" aria-label="Língua"></select>
-    <button class="botao" id="instalar" hidden data-t="instalar">Instalar no Stremio</button>
     <button class="botao fantasma" id="partilhar" hidden data-t="partilhar">Partilhar</button>
     <button class="botao fantasma" id="trocar-perfil" hidden data-t="trocar_perfil">Trocar de perfil</button>
     <button class="botao fantasma" id="sair" hidden data-t="sair">Sair</button>
@@ -151,7 +152,7 @@
 
         <article class="cartao">
           <div class="cabeca">
-            <div><h2 data-t="g_tempo">Ao longo do tempo</h2><span class="tag" id="tag-tempo"></span><p id="t-tempo"></p></div>
+            <div><h2 data-t="g_tempo">Ao longo do tempo</h2><button type="button" class="tag" id="tag-tempo" data-elemento="tempo" aria-haspopup="menu" aria-expanded="false"></button><p id="t-tempo"></p></div>
             <div class="segmentos" role="group" data-t-aria="agrupar" aria-label="Agrupar por">
               <button type="button" data-tempo="mes" aria-pressed="true" data-t="por_mes">Por mês</button>
               <button type="button" data-tempo="ano" aria-pressed="false" data-t="por_ano">Por ano</button>
@@ -161,44 +162,45 @@
         </article>
 
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_generos">Géneros</h2><span class="tag" id="tag-generos"></span><p data-t="g_generos_sub">Um filme ou uma série pode ter vários géneros.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_generos">Géneros</h2><button type="button" class="tag" id="tag-generos" data-elemento="generos" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_generos_sub">Um filme ou uma série pode ter vários géneros.</p></div></div>
           <div id="g-generos"></div>
         </article>
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_decadas">Décadas de estreia</h2><span class="tag" id="tag-decadas"></span><p data-t="g_decadas_sub">Quando estrearam os filmes e as séries.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_decadas">Décadas de estreia</h2><button type="button" class="tag" id="tag-decadas" data-elemento="decadas" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_decadas_sub">A década em que cada título estreou.</p></div></div>
           <div id="g-decadas"></div>
         </article>
 
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_dias">Dias da semana</h2><span class="tag" id="tag-dias"></span><p id="t-dias"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_dias">Dias da semana</h2><button type="button" class="tag" id="tag-dias" data-elemento="dias" aria-haspopup="menu" aria-expanded="false"></button><p id="t-dias"></p></div></div>
           <div id="g-dias"></div>
         </article>
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_horas">Horas do dia</h2><span class="tag" id="tag-horas"></span><p id="t-horas"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_horas">Horas do dia</h2><button type="button" class="tag" id="tag-horas" data-elemento="horas" aria-haspopup="menu" aria-expanded="false"></button><p id="t-horas"></p></div></div>
           <div id="g-horas"></div>
         </article>
 
-        <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_realizadores">Realizadores</h2><span class="tag" id="tag-realizadores"></span><p data-t="g_realizadores_sub">Os que mais viste.</p></div></div>
+        <article class="cartao terco trio">
+          <div class="cabeca"><div><h2 data-t="g_realizadores">Realizadores</h2><button type="button" class="tag" id="tag-realizadores" data-elemento="realizadores" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_realizadores_sub">Os que mais viste.</p></div></div>
           <div id="g-realizadores"></div>
         </article>
-        <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_atores">Atores</h2><span class="tag" id="tag-atores"></span><p data-t="g_atores_sub">Entre os principais de cada filme e série.</p></div></div>
+        <article class="cartao terco trio">
+          <div class="cabeca"><div><h2 data-t="g_atores">Atores</h2><button type="button" class="tag" id="tag-atores" data-elemento="atores" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_atores_sub">Entre os principais de cada título.</p></div></div>
           <div id="g-atores"></div>
         </article>
-        <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_paises">Países</h2><span class="tag" id="tag-paises"></span><p data-t="g_paises_sub">De onde vêm os filmes e as séries.</p></div></div>
+        <article class="cartao terco trio">
+          <div class="cabeca"><div><h2 data-t="g_paises">Países</h2><button type="button" class="tag" id="tag-paises" data-elemento="paises" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_paises_sub">De onde vem cada título.</p></div></div>
           <div id="g-paises"></div>
         </article>
 
         <article class="cartao" id="cartao-meio" hidden>
-          <div class="cabeca"><div><h2 data-t="g_meio">Ficaram a meio</h2><span class="tag" id="tag-meio"></span><p data-t="g_meio_sub">Filmes que começaste e ainda não acabaste.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_meio">Ficaram a meio</h2><button type="button" class="tag" id="tag-meio" data-elemento="meio" aria-haspopup="menu" aria-expanded="false"></button><p data-t="g_meio_sub">O que começaste e ainda não acabaste.</p></div></div>
           <div class="filmes" id="meio"></div>
+          <div class="mais"><button class="botao fantasma" id="ver-mais-meio" hidden data-t="ver_mais">Mostrar mais</button></div>
         </article>
 
         <article class="cartao">
           <div class="cabeca com-icone">
-            <div><h2 data-t="g_lista">Todos os filmes que viste</h2><span class="tag" id="tag-lista"></span><p id="t-lista"></p></div>
+            <div><h2 data-t="g_lista">Tudo o que já viste</h2><button type="button" class="tag" id="tag-lista" data-elemento="lista" aria-haspopup="menu" aria-expanded="false"></button><p id="t-lista"></p></div>
             <button type="button" class="botao fantasma icone" id="abrir-filtros" aria-expanded="false" aria-controls="filtros" data-t-aria="filtros" data-t-dica="filtros" aria-label="Filtros" title="Filtros">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
             </button>
@@ -222,9 +224,32 @@
     </section>
   </main>
 
-  <footer data-t="rodape">Dados do teu Stremio, do Cinemeta e da Wikidata; fotografias da Wikipédia. Esta página não é do Stremio.</footer>
+  <footer>
+    <button class="botao fantasma" id="instalar" type="button" hidden data-t="instalar">Instalar no Stremio</button>
+    <p data-t="rodape">Dados do teu Stremio, do Cinemeta e da Wikidata; fotografias da Wikipédia. Esta página não é do Stremio.</p>
+  </footer>
+
+  <!-- O convite para instalar a extensão: aparece ao fim de 2 minutos no painel, uma vez em cada navegador. -->
+  <div class="convite" id="convite" role="dialog" aria-labelledby="convite-titulo" aria-describedby="convite-texto" hidden>
+    <img src="/logo.svg" alt="" width="44" height="44">
+    <div>
+      <h2 id="convite-titulo" data-t="convite_titulo">Vê estes números dentro do Stremio</h2>
+      <p id="convite-texto" data-t="convite_texto">Com a extensão, as tuas estatísticas e os filmes que já viste aparecem na página inicial do Stremio.</p>
+    </div>
+    <div class="acoes">
+      <button class="botao" id="convite-instalar" type="button" data-t="instalar">Instalar no Stremio</button>
+      <button class="botao fantasma" id="convite-fechar" type="button" data-t="agora_nao">Agora não</button>
+    </div>
+  </div>
 
   <div id="dica" role="tooltip" hidden></div>
+
+  <!-- Abre no filtro do cabeçalho, para a página toda, ou nas bolinhas de um elemento, só para ele. -->
+  <div class="menu-tipo" id="menu-tipo" role="menu" data-t-aria="escolher_tipo" aria-label="Escolher filmes, séries ou os dois" hidden>
+    <button type="button" role="menuitemradio" data-tipo="filmes" aria-checked="false"><i class="ponto de-filmes"></i><span data-t="tag_filmes">Filmes</span></button>
+    <button type="button" role="menuitemradio" data-tipo="series" aria-checked="false"><i class="ponto de-series"></i><span data-t="tag_series">Séries</span></button>
+    <button type="button" role="menuitemradio" data-tipo="ambos" aria-checked="true"><i class="ponto de-filmes"></i><i class="ponto de-series"></i><span data-t="tag_ambos">Filmes e séries</span></button>
+  </div>
 
   <!-- Todos os filmes e séries de uma barra de um gráfico, ou de uma pessoa (com a cara e o perfil dela) -->
   <dialog id="janela-filmes" class="pagina" aria-labelledby="pagina-titulo">

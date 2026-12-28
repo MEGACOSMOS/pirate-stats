@@ -26,25 +26,26 @@ function retrato({ vistos, series }, metas, fuso, agora) {
     total: r.total, vezes: r.vezesTotal, revistos: r.revistos, semData: r.semData, tempo: Math.round((r.tempoReal + rs.tempoReal) / 60000), esteAno: r.esteAno,
     porMes: [...r.porMes], porAno: [...r.porAno], porSemana: r.porSemana, porHora: r.porHora, generos: r.generos, decadas: r.decadas,
     realizadores: r.realizadores, atores: r.atores, paises: r.paises, nota: r.notaMedia?.toFixed(6), minutos: r.minutosVistos,
-    longo: r.maisLongo?.minutos, curto: r.maisCurto?.minutos, desde: r.desde && new Date(Math.min(r.desde, rs.desde || Infinity)).toLocaleDateString('en-CA', { timeZone: fuso }).slice(0, 7),
+    longo: r.maisLongo?.minutos, curto: r.maisCurto?.minutos,
+    // Em separado, para o filtro de filmes e séries
+    tempos: [r, rs].map((x) => Math.round(x.tempoReal / 60000)), desdes: [r, rs].map((x) => x.desde && new Date(x.desde).toLocaleDateString('en-CA', { timeZone: fuso })),
     filmes: vistos.map(Q).sort(), em: vistos.map((f) => [f.id, [...(f.em || [])].sort(), f.app]).sort(),
     series: rs.lista.map((s) => [s.id, s.nome, s.episodios, s.minutos, s.vezes]).sort(), episodios: rs.episodios, minutosSeries: rs.minutos, anos,
   };
 }
-const desdeDe = ({ vistos, series }) => Math.min(...[...vistos, ...series].flatMap((x) => [x.quando, x.adicionado]).filter(Boolean));
 const minutosDasSeries = (lido, metas) => { resumoSeries(lido.series, metas); return lido; };
 
 function idaEVolta(nome, lido, { metas, fuso, modo = 'conta', quem = '' }) {
   acertarVezes(lido.vistos, metas);
   const antes = retrato(lido, metas, fuso, AGORA);
-  const link = criarPartilha(lido, { metas, fuso, modo, nome: quem, desde: desdeDe(lido), agora: AGORA });
+  const link = criarPartilha(lido, { metas, fuso, modo, nome: quem, agora: AGORA });
   const p = lerPartilha(`#${link}`);
   const depois = retrato(p.lido, metas, 'UTC', p.criado);
   for (const k of Object.keys(antes)) {
     if (JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) certo(`${nome}: ${k}`, false, `${JSON.stringify(antes[k])?.slice(0, 160)} ≠ ${JSON.stringify(depois[k])?.slice(0, 160)}`);
   }
   certo(`${nome}: as mesmas estatísticas (${lido.vistos.length} filmes, ${lido.series.length} séries, link de ${link.length + 27} carateres)`, JSON.stringify(antes) === JSON.stringify(depois));
-  igual(`${nome}: modo e nome`, [p.modo, p.nome], [modo, quem]);
+  igual(`${nome}: modo e nome`, [p.modo, p.nome, p.porSeparar], [modo, quem, false]);
   return link;
 }
 
@@ -84,11 +85,21 @@ const lerDemo = async () => ({ ...lerBiblioteca(DEMO), series: await lerSeries(D
 {
   const { modo, nome, lido } = lerPartilha('#p=EB5985X50OjjQW5hhFkQHeMJkAAaYTVrCQgB__byiGq1ELxQlRw');
   igual('link antigo: nome e títulos', [modo, nome, lido.vistos.map((f) => [f.id, f.vezes]), lido.series.map((s) => [s.id, s.episodios, s.vezes])],
-    ['conta', 'Ana', [['tt0111161', 3], ['tt0068646', 1]], [['tt0903747', 62, 1]]]);
+    ['conta', 'Ana', [['tt0111161', 3], ['tt0068646', 1]], [['tt0903747', 62, 0]]]); // 0: não se sabe quantas vezes
   igual('link antigo: datas', [lido.vistos[0].quando, lido.series[0].quando], [Date.parse('2026-03-01T22:00:00Z'), Date.parse('2026-02-18T22:00:00Z')]);
   const tempo = (x) => [...x.vistos, ...x.series].reduce((s, t) => s + (t.tempoReal || 0), 0) / 60000;
   igual('link antigo com séries: o tempo a dar era só o dos filmes, não se mostra', tempo(lido), 0);
   igual('link antigo só com filmes: o tempo a dar serve', tempo(lerPartilha('#p=EB5985X50OjjQW5hhFkQHeMJkAAaYTVrCQAA6gM').lido), 601);
+}
+// E os da 1.9.0, com o tempo a dar e a data mais antiga dos filmes e das séries juntos (os mesmos títulos, a série vista duas vezes).
+{
+  const { nome, porSeparar, lido } = lerPartilha('#p=IB5985X90WFDQW5htBUQHeMJkAAaYTVrGQgB__byiGq1MQvFY1s');
+  igual('link da 1.9.0: nome e títulos', [nome, lido.vistos.map((f) => [f.id, f.vezes]), lido.series.map((s) => [s.id, s.episodios, s.vezes])],
+    ['Ana', [['tt0111161', 3], ['tt0068646', 1]], [['tt0903747', 62, 2]]]);
+  const totais = (x) => { const r = resumoCompleto(x.vistos, {}, { agora: AGORA }); return [(r.tempoReal + resumoSeries(x.series).tempoReal) / 60000, new Date(r.desde).toISOString().slice(0, 10)]; };
+  igual('link da 1.9.0: o total e a data são dos dois juntos', [porSeparar, ...totais(lido)], [true, 3 * 142 + 175 + 62 * 2 * 49, '2023-02-10']);
+  const so = lerPartilha('#p=IB5985X90WFAhFkQHeMJkAAaYTVrGQAA5bw');
+  igual('link da 1.9.0 só com filmes: não há nada por separar', [so.porSeparar, ...totais(so.lido)], [false, 3 * 142 + 175, '2023-02-10']);
 }
 
 // 2. O Nuvio (com a data de cada episódio) e as duas contas juntas.

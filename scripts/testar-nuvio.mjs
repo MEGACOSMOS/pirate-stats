@@ -2,8 +2,8 @@
 // (bun scripts/testar-nuvio.mjs): datas nos três formatos, episódios e
 // séries fora dos filmes, filmes a meio, o limiar dos 90 %, as contas que se
 // seguem, os episódios das séries e o Stremio e o Nuvio juntos.
-import { bibliotecaDoNuvio, seriesDoNuvio, instanteNuvio } from '../public/nuvio.js';
-import { lerBiblioteca, lerSeries, lerSeriesComDatas, episodiosEm, juntarContas, resumoBase } from '../public/estatisticas.js';
+import { bibliotecaDoNuvio, seriesDoNuvio, emCursoDoNuvio, instanteNuvio } from '../public/nuvio.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, lerEmCurso, seriesAMeio, episodiosEm, juntarContas, resumoBase } from '../public/estatisticas.js';
 
 let falhas = 0;
 const confere = (nome, obtido, esperado) => {
@@ -35,7 +35,7 @@ const progresso = [
   { content_id: 'tt0133093', content_type: 'movie', video_id: 'tt0133093', season: null, episode: null, position: 0.4 * 2 * H, duration: 2 * H, last_watched: dia(25) },
   // Acima dos 90 % mas desmarcado: nem visto nem a meio.
   { content_id: 'tt0109830', content_type: 'movie', video_id: 'tt0109830', season: null, episode: null, position: 0.95 * 2 * H, duration: 2 * H, last_watched: dia(26) },
-  // Um episódio a meio não conta.
+  // Um episódio a meio não conta como visto, mas a série fica por acabar.
   { content_id: 'tt0903747', content_type: 'series', video_id: 'tt0903747:1:2', season: 1, episode: 2, position: 600000, duration: 2800000, last_watched: dia(27) },
 ];
 const biblioteca = [
@@ -167,6 +167,48 @@ const seriesJuntas = juntarContas({ stremio: { ...noStremio, series: seriesStrem
 const bbJunta = seriesJuntas.find((s) => s.id === 'tt0903747');
 confere('séries juntas: uma vez, sem somar episódios', [seriesJuntas.length, bbJunta.episodios, bbJunta.em, bbJunta.app], [4, 3, ['stremio', 'nuvio'], 'nuvio']);
 confere('séries juntas: o ano com mais episódios das duas contas', [episodiosEm(bbJunta, 2026), episodiosEm(bbJunta, 2025)], [2, 1]);
+
+// ——— Séries por acabar: no Nuvio, o episódio que ficou a meio ou o seguinte ao último visto ———
+const umPorDia = (n) => Array.from({ length: n }, (_, i) => 14000 + i); // já estrearam todos
+const sabidas = {
+  tt0903747: { n: 'Breaking Bad', s: [[1, 7], [2, 13]], e: umPorDia(20) },
+  tt7366338: { n: 'Chernobyl', s: [[1, 5]], e: umPorDia(5) },
+};
+const agoraSeries = Date.UTC(2026, 11, 28);
+const meioDe = (emCurso) => seriesAMeio(emCurso, sabidas, agoraSeries).map((x) => [x.nome, x.temporada, x.episodio, x.faltam, Math.round(x.progresso * 1000) / 1000]);
+const doNuvio = (historico) => meioDe(emCursoDoNuvio(historico));
+const aDar = (season, episode, position, last_watched, mais) => ({ content_id: 'tt0903747', content_type: 'series', video_id: `tt0903747:${season}:${episode}`, season, episode, position, duration: 2800000, last_watched, ...mais });
+
+confere('a meio: o episódio que ficou a meio', doNuvio({ vistos, progresso, biblioteca }), [['Breaking Bad', 1, 2, 19, 0.061]]);
+confere('a meio: a data é a de quando se viu', emCursoDoNuvio({ vistos, progresso }).map((x) => [x.id, x.quando]), [['tt0903747', dia(27)]]);
+confere('a meio: sem nenhum a meio, o seguinte ao último visto', doNuvio({ vistos }), [['Breaking Bad', 1, 2, 19, 0.05]]);
+confere('a meio: do fim de uma temporada para a outra', doNuvio({ vistos: [1, 2, 3, 4, 5, 6, 7].map((n) => episodio('tt0903747', 1, n, dia(n))) }), [['Breaking Bad', 2, 1, 13, 0.35]]);
+confere('a meio: só começada, sem episódios vistos', doNuvio({ progresso: [aDar(1, 1, 1400000, dia(3))] }), [['Breaking Bad', 1, 1, 20, 0.025]]);
+confere('a meio: um episódio nos 95 % já não está a meio', doNuvio({ progresso: [aDar(1, 1, 2660000, dia(3))] }), []);
+confere('a meio: a sobra de um episódio antigo não conta', doNuvio({ vistos: [episodio('tt0903747', 1, 4, dia(9))], progresso: [aDar(1, 2, 900000, dia(2))] }), [['Breaking Bad', 1, 5, 16, 0.2]]);
+confere('a meio: um episódio já visto que se parou a meio de rever', doNuvio({ vistos: [episodio('tt0903747', 1, 1, dia(9)), episodio('tt0903747', 1, 2, dia(10))], progresso: [aDar(1, 1, 900000, dia(12))] }), [['Breaking Bad', 1, 3, 18, 0.1]]);
+confere('a meio: vista toda, acabou', doNuvio({ vistos: [1, 2, 3, 4, 5].map((n) => episodio('tt7366338', 1, n, dia(n), 'Chernobyl')) }), []);
+confere('a meio: do TMDB, junta-se e abre pelo id do catálogo', emCursoDoNuvio(tmdb).map((x) => [x.id, x.idApp, x.ultimo]), [['tt0903747', 'tmdb:1396', { t: 1, e: 2 }]]);
+confere('a meio: os filmes não entram', emCursoDoNuvio({ vistos: vistos.slice(0, 3), progresso: progresso.slice(0, 3) }), []);
+confere('a meio: sem histórico', emCursoDoNuvio(), []);
+
+// Nas duas contas: vai-se onde se viu mais recentemente, e um episódio visto numa está visto.
+const noStremioEm = (video, timeOffset, ultimo, quando) => serie('tt0903747', 'Breaking Bad', {
+  timesWatched: 1, duration: 2800000, timeOffset, video_id: `tt0903747:${video}`, lastWatched: new Date(quando).toISOString(), overallTimeWatched: 2800000,
+  watched: ultimo && `tt0903747:${ultimo}:5:eJyTZwAAAEAAIA==`,
+});
+const nasDuasContas = async (stremio, nuvio) => {
+  const { emCurso } = juntarContas({ stremio: { ...noStremio, emCurso: await lerEmCurso([stremio]) }, nuvio: { ...noNuvio, emCurso: emCursoDoNuvio(nuvio) } });
+  return [...meioDe(emCurso)[0] || [], emCurso[0].em.join('+'), emCurso[0].app];
+};
+confere('a meio nas duas: a do Stremio é a mais recente', await nasDuasContas(noStremioEm('1:4', 1400000, '1:3', dia(20)), { vistos: [episodio('tt0903747', 1, 1, dia(2))] }),
+  ['Breaking Bad', 1, 4, 17, 0.175, 'stremio+nuvio', 'stremio']);
+confere('a meio nas duas: a do Nuvio é a mais recente', await nasDuasContas(noStremioEm('1:4', 1400000, '1:3', dia(20)), { vistos: [episodio('tt0903747', 1, 5, dia(25))] }),
+  ['Breaking Bad', 1, 6, 15, 0.25, 'stremio+nuvio', 'nuvio']);
+confere('a meio nas duas: o que estava à espera já foi visto na outra', await nasDuasContas(noStremioEm('1:4', 1, '1:3', dia(20)), { vistos: [episodio('tt0903747', 1, 4, dia(10)), episodio('tt0903747', 1, 5, dia(11))] }),
+  ['Breaking Bad', 1, 6, 15, 0.25, 'stremio+nuvio', 'stremio']);
+confere('a meio nas duas: tirada do Stremio, mas vista depois no Nuvio', await nasDuasContas(noStremioEm('1:4', 0, '1:3', dia(20)), { vistos: [episodio('tt0903747', 1, 4, dia(25))] }),
+  ['Breaking Bad', 1, 5, 16, 0.2, 'stremio+nuvio', 'nuvio']);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

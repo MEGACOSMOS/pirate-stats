@@ -11,7 +11,7 @@
 // parte não depende do navegador, para poder ser testada
 // (scripts/testar-nuvio.mjs).
 
-import { imdbDoEpisodio } from './estatisticas.js';
+import { imdbDoEpisodio, posterDe } from './estatisticas.js';
 
 export const NUVIO = 'https://api.nuvio.tv';
 // A página onde se confirma o código de ligação (a mesma que as aplicações do Nuvio usam).
@@ -272,4 +272,50 @@ export function seriesDoNuvio({ vistos = [], progresso = [], biblioteca = [] } =
     if (s && !semEpisodio(p)) s.duracao = Math.max(s.duracao, Number(p.duration) || 0);
   }
   return [...series.values()].map(({ episodios, ...s }) => ({ ...s, datas: [...episodios.values()] }));
+}
+
+// Onde se vai em cada série (o que seriesAMeio lê, com a forma de lerEmCurso). O Nuvio não o
+// guarda: em "Continuar a ver" mostra o episódio que ficou a meio ou, se não há nenhum, o
+// seguinte ao mais adiantado dos vistos. Um episódio a meio de antes de se ver outro até ao
+// fim já não conta.
+export function emCursoDoNuvio({ vistos = [], progresso = [], biblioteca = [] } = {}) {
+  const imdb = idsDoImdb(progresso);
+  const naBiblioteca = new Map(biblioteca.filter((b) => b?.content_id).map((b) => [b.content_id, b]));
+  const series = new Map();
+  const daSerie = (x) => {
+    const id = imdb.get(x.content_id) || x.content_id;
+    if (!series.has(id)) series.set(id, { id, vistos: new Set(), ultimo: null, visto: 0, aMeio: null });
+    const s = series.get(id);
+    const b = naBiblioteca.get(x.content_id);
+    s.idApp ??= id === x.content_id ? undefined : x.content_id;
+    s.nome ||= String(b?.name || x.title || '').trim();
+    s.poster ||= b?.poster || null;
+    return s;
+  };
+  const eEpisodio = (x) => x?.content_id && !eFilme(x.content_type) && x.season != null && x.episode != null;
+  for (const v of vistos) {
+    if (!eEpisodio(v)) continue;
+    const s = daSerie(v);
+    const [t, e] = [Number(v.season), Number(v.episode)];
+    s.vistos.add(`${t}:${e}`);
+    s.visto = Math.max(s.visto, instanteNuvio(v.watched_at) || 0);
+    if (t > 0 && (!s.ultimo || (t - s.ultimo.t || e - s.ultimo.e) > 0)) s.ultimo = { t, e };
+  }
+  for (const p of progresso) {
+    const [posicao, duracao] = [Number(p?.position) || 0, Number(p?.duration) || 0];
+    if (!eEpisodio(p) || posicao <= 0 || (duracao > 0 && posicao / duracao >= VISTO_A)) continue;
+    const s = daSerie(p);
+    const quando = instanteNuvio(p.last_watched) || 0;
+    if (s.aMeio && s.aMeio.quando >= quando) continue;
+    s.aMeio = { quando, t: Number(p.season), e: Number(p.episode), fracao: duracao > 0 ? posicao / duracao : 0 };
+  }
+  return [...series.values()].map(({ vistos: jaVistos, visto, aMeio, ...s }) => {
+    const conta = aMeio && aMeio.quando >= visto && !jaVistos.has(`${aMeio.t}:${aMeio.e}`);
+    return {
+      ...s, tipo: 'series', nome: s.nome || s.id, poster: s.poster || (s.id.startsWith('tt') ? posterDe(s.id) : null),
+      quando: Math.max(visto, aMeio?.quando || 0) || null,
+      atual: conta ? { t: aMeio.t, e: aMeio.e, fracao: aMeio.fracao } : null,
+      parada: false,
+    };
+  }).filter((s) => s.atual || s.ultimo);
 }

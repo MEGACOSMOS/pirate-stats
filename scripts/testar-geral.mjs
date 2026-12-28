@@ -67,6 +67,9 @@ const episodios = (n, extra = []) => [...Array.from({ length: n }, (_, i) => ({ 
 verifica('minissérie com a duração de todos os episódios juntos', resumirMeta({ runtime: '327 min', videos: episodios(6, [{ season: 0, episode: 1 }]) }).m, 55);
 verifica('uma série normal fica como está', [resumirMeta({ runtime: '58 min', videos: episodios(6) }).m, resumirMeta({ runtime: '327 min' }).m], [58, 327]);
 verifica('os dias de estreia dos episódios, sem os especiais', resumirMeta({ videos: episodios(2, [{ season: 0, episode: 1, released: '1990-01-01T00:00:00Z' }]) }).e, [9397, 9398]);
+verifica('quantos episódios tem cada temporada, por ordem e sem os especiais',
+  resumirMeta({ videos: [{ season: 0, episode: 1 }, { season: 2, episode: 1 }, ...episodios(3), { season: 2, episode: 2 }, { season: 0, episode: 2 }] }).s, [[1, 3], [2, 2]]);
+verifica('um filme não tem temporadas', [resumirMeta({ name: 'F' }).s, resumirMeta({ name: 'F', videos: [] }).s], [undefined, undefined]);
 verifica('sem detalhes', [resumirMeta(null), resumirMeta({}).m], [{}, undefined]);
 
 // O ano: o mais antigo entre o do Cinemeta e o da Wikidata (w; 0 = não está lá).

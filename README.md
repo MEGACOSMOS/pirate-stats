@@ -48,14 +48,17 @@ and how many are in only one. Clicking a movie opens it in the app you watched i
 - **Genres, release decades, days of the week and times of day.**
 - **The directors, actors and countries** that show up most in what you watch. Directors and actors have their photo;
   click one to see who they are, their Wikipedia page and everything of theirs you've watched.
-- **Movies you left halfway.**
-- **The full list of your movies**, with posters. The funnel icon opens the sort order and the filters by genre and by
-  the year you watched them.
+- **What you left halfway** — movies, with how much of each you've watched, and series, with the episode you're on and how
+  many are left. In Stremio, clicking a series opens it at that episode.
+- **Everything you've watched**, movies and series, with posters. The funnel icon opens the sort order and the filters by
+  genre and by the year you watched them.
 - **Share my page** — the **Share** button makes a link that shows your dashboard, as it is that day, to anyone who opens
   it, with or without your name on it. The link gives no access to your account (see [Privacy](#privacy)).
 
-The headline numbers and the charts mix movies and series, and **each series counts as one title** however many episodes
-you've watched. A label on every card says whether it's about movies, series or both.
+The headline numbers and the charts mix movies (purple) and series (orange), and **each series counts as one title**
+however many episodes you've watched. **You choose what to see:** the menu at the top switches the whole page between
+movies, series and both, and the purple and orange dots on each tile and card do the same for that one alone. It always
+starts with both.
 
 Every chart in the dashboard has hover tooltips (listing the titles), and **clicking any bar opens a page with everything in it** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
@@ -84,7 +87,8 @@ language (and has a language picker at the top); the add-on uses the language ch
    on Stremio's official page or at [nuvio.tv/link](https://nuvio.tv/link) — the same system each app uses to
    connect a TV. Signing in with email and password also works.
 3. See your statistics. Use both apps? Click **Add my Nuvio account** (or **Add my Stremio account**) to join them.
-4. To get your statistics inside Stremio as well, click **Install in Stremio**.
+4. To get your statistics inside Stremio as well, click **Install in Stremio** at the bottom of the page. (A small card
+   also offers it after two minutes on the dashboard, until you answer it.)
 
 Want to see what it looks like first? There's an **[example with a made-up history](https://piratestats.stream/?exemplo&lang=en)**.
 
@@ -98,7 +102,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   your statistics, not access to your account. It's still personal: don't share it.
 - **Share** puts your statistics inside the link itself, after the `#` — the part of an address that browsers never send
   to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
-  if you leave it there; no session keys, and not the movies you left halfway. Because nothing is stored, a link doesn't
+  if you leave it there; no session keys, and not what you left halfway. Because nothing is stored, a link doesn't
   update itself and can't be revoked once sent: anyone who has it can open it.
 - **The details of each title** come from Cinemeta, Stremio's official catalogue, and the release years of movies from
   Wikidata: your browser sends them the IMDb ids of the titles, and nothing else — not when you watched them, nor who you
@@ -112,7 +116,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 **Both apps**
 
 - **Series are counted in episodes**: each different episode counts once, however many times you've watched it. In the
-  charts, each series counts as one title, on the date you last watched it. The full list is about movies.
+  charts and in the full list, each series counts as one title, on the date you last watched it.
 - **Episodes marked as watched all at once** (3 or more less than 2 minutes apart, a whole season for example) count in
   your total but not in any year.
 - **The most-watched genre of the year** is the one with the most titles; each series counts as one title.
@@ -158,9 +162,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - Nuvio doesn't keep the playback time or how many times you watched a movie, so the "time playing" and
   "rewatched" numbers are left out, and each movie counts once.
 - Each Nuvio profile has its own history.
-- **The add-on is for Stremio accounts only.** Nuvio's session keys expire and are replaced on every refresh, so an
-  install link can't carry one the way it carries Stremio's; an add-on for Nuvio accounts would need the server to
-  store them.
+- **The add-on is for Stremio accounts only**, for now: it reads the history from Stremio.
 
 **Both together**
 

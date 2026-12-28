@@ -152,7 +152,12 @@ export function juntarContas(contas) {
         : { ...f, em: [conta], app: conta });
     }
   }
-  return { vistos: [...vistos.values()].sort(maisRecente), porAcabar: [...porAcabar.values()].sort(maisRecente), series: juntarSeries(contas) };
+  return {
+    vistos: [...vistos.values()].sort(maisRecente),
+    porAcabar: [...porAcabar.values()].sort(maisRecente),
+    series: juntarSeries(contas),
+    emCurso: juntarEmCurso(contas),
+  };
 }
 
 // Quando se marcam vários filmes como vistos de uma vez (ou o Stremio importa
@@ -327,6 +332,132 @@ function juntarSeries(contas) {
   return [...series.values()].sort(maisEpisodios);
 }
 
+// ——— Séries por acabar ———
+//
+// Onde se vai em cada série: { id, idApp, tipo, nome, poster, quando, atual, ultimo, parada }.
+// - atual: o episódio que ficou a meio, ou que está à espera, { t, e, fracao }: a temporada,
+//   o episódio e que parte dele já se viu;
+// - ultimo: o mais adiantado dos episódios já vistos, { t, e };
+// - parada: não é para mostrar, porque foi tirada de "Continuar a ver" ou da biblioteca.
+//
+// No Stremio, está por acabar o que ele tem em "Continuar a ver" (stremio-core,
+// is_in_continue_watching): o que está na biblioteca com timeOffset > 0.
+// - Passados os 90 % de um episódio, salta para o seguinte, com timeOffset = 1. Se o
+//   seguinte ainda não estreou, fica no mesmo, com 0: a série está em dia, até estrear outro.
+// - Tirar uma série de "Continuar a ver" também põe 0, mas num episódio que não foi visto.
+// O mais adiantado dos vistos vem no princípio de state.watched ("tt0903747:5:16:62:…").
+const episodioDe = (video) => {
+  const m = /^(?:tt\d+|[a-z]+:\d+):(\d+)(?::(\d+))?$/i.exec(video || ''); // "tt0903747:5:16" ou "kitsu:12:5"
+  if (!m) return null;
+  return m[2] === undefined ? { t: null, e: +m[1] } : { t: +m[1], e: +m[2] };
+};
+const mesmoEpisodio = (a, b) => !!a && !!b && a.t === b.t && a.e === b.e;
+const maisAdiantado = (a, b) => (!a || !b ? a || b : (b.t - a.t || b.e - a.e) > 0 ? b : a);
+
+export async function lerEmCurso(itens) {
+  const lidas = await Promise.all((Array.isArray(itens) ? itens : []).map(async (i) => {
+    if (!i || !eSerie(i.type) || typeof i._id !== 'string') return null;
+    const s = i.state || {};
+    let ultimo = null;
+    if (s.watched) {
+      try { if (await contarEpisodios(s.watched)) ultimo = episodioDe(s.watched.split(':').slice(0, -2).join(':')); } catch { /* não se sabe */ }
+    }
+    const video = episodioDe(s.video_id);
+    const jaVisto = mesmoEpisodio(video, ultimo);
+    const atual = (s.timeOffset || 0) > 0 && !jaVisto
+      ? { t: null, e: null, ...video, fracao: s.timeOffset > 1 && s.duration ? Math.min(1, s.timeOffset / s.duration) : 0 }
+      : null;
+    if (!atual && !ultimo && !(s.timesWatched > 0)) return null; // nunca foi vista
+    const quem = identidade(i._id, imdbDoEpisodio(s.video_id) || imdbDoEpisodio(s.watched));
+    const data = instante(s.lastWatched);
+    const aDar = (s.overallTimeWatched || 0) > 0 || (s.timeOffset || 0) > 1; // ou só marcada à mão, e a data não é a de quando se viu
+    return {
+      ...quem,
+      tipo: 'series',
+      nome: i.name || quem.id,
+      poster: i.poster || (quem.id.startsWith('tt') ? posterDe(quem.id) : null),
+      quando: aDar ? data : null,
+      dataStremio: aDar ? undefined : data,
+      atual,
+      ultimo,
+      parada: (!!i.removed && !i.temp) || (!atual && !jaVisto),
+    };
+  }));
+  const series = new Map();
+  for (const s of lidas) if (s) series.set(s.id, series.has(s.id) ? juntarCurso(series.get(s.id), s) : s);
+  return [...series.values()].sort(maisRecente);
+}
+
+// A mesma série em dois sítios: vai-se onde foi vista mais recentemente, e um episódio
+// visto em qualquer deles está visto (se era o que estava à espera, passa-se à frente).
+const juntarCurso = (a, b) => {
+  const [recente, outro] = maisRecenteQue(b, a) ? [b, a] : [a, b];
+  const { atual } = recente;
+  const jaVisto = atual && !atual.fracao && outro.ultimo && maisAdiantado(outro.ultimo, atual) === outro.ultimo;
+  return {
+    ...recente, nome: nomeDe(recente, outro), poster: recente.poster || outro.poster,
+    atual: jaVisto ? null : atual, ultimo: maisAdiantado(a.ultimo, b.ultimo),
+  };
+};
+
+function juntarEmCurso(contas) {
+  const series = new Map();
+  for (const [conta, { emCurso = [] }] of Object.entries(contas)) {
+    for (const x of emCurso) {
+      const s = { ...x, em: [conta], app: conta };
+      const a = series.get(s.id);
+      series.set(s.id, a ? { ...juntarCurso(a, s), em: [...a.em, conta] } : s);
+    }
+  }
+  return [...series.values()].sort(maisRecente);
+}
+
+// O lugar de um episódio na série toda, a contar de 1 (0 se não se souber), e o episódio que
+// está num lugar. temporadas: [[1, 7], [2, 13]], quantos episódios tem cada uma.
+const lugarDe = (temporadas, x) => {
+  let antes = 0;
+  for (const [t, quantos] of temporadas) {
+    if (t === x?.t) return x.e >= 1 && x.e <= quantos ? antes + x.e : 0;
+    antes += quantos;
+  }
+  return 0;
+};
+const episodioEm = (temporadas, lugar) => {
+  for (const [t, quantos] of temporadas) {
+    if (lugar <= quantos) return { t, e: lugar };
+    lugar -= quantos;
+  }
+  return null;
+};
+
+// As que têm mesmo episódios por ver: o que o Cinemeta sabe de cada uma (metas[id].s, os
+// episódios de cada temporada, e metas[id].e, os dias em que estrearam) diz qual é o
+// seguinte e quantos faltam, a contar com ele. Uma série já vista até ao fim que se está a
+// ver outra vez não fica por acabar, como nos filmes.
+export function seriesAMeio(emCurso, metas = {}, agora = Date.now()) {
+  const lista = [];
+  for (const { atual, ultimo, parada, ...serie } of emCurso || []) {
+    if (parada) continue;
+    const m = metas[serie.id] || {};
+    if (m.n && serie.nome === serie.id) serie.nome = m.n;
+    const temporadas = m.s || [];
+    const estreados = (m.e || []).filter((dia) => dia * DIA <= agora).length;
+    const [aqui, ate] = [lugarDe(temporadas, atual), lugarDe(temporadas, ultimo)];
+    if (estreados && (atual ? aqui : ate)) {
+      if (ate >= estreados) continue;
+      const vistos = Math.max(ate, aqui - 1);
+      const seguinte = atual || episodioEm(temporadas, vistos + 1);
+      lista.push({
+        ...serie, temporada: seguinte.t, episodio: seguinte.e, faltam: Math.max(1, estreados - vistos),
+        progresso: Math.min(1, (vistos + (aqui === vistos + 1 ? atual.fracao : 0)) / estreados),
+      });
+    } else if (atual) {
+      lista.push({ ...serie, temporada: atual.t, episodio: atual.e, faltam: null, progresso: atual.fracao });
+    }
+  }
+  return lista.sort(maisRecente);
+}
+
 // Quantos episódios de uma série contam para um ano.
 export function episodiosEm(serie, ano, fuso = 'UTC') {
   const doAno = (ms) => !!ms && partes(ms, fuso).ano === ano;
@@ -346,7 +477,7 @@ export function resumoSeries(series, metas = {}) {
     episodios: series.reduce((n, s) => n + s.episodios, 0),
     minutos: series.reduce((n, s) => n + s.episodios * s.minutos * (s.vezes || 1), 0),
     tempoReal: series.reduce((n, s) => n + (s.tempoReal || 0), 0),
-    desde: series.reduce((d, s) => maisCedo(d, s.adicionado), null),
+    desde: series.reduce((d, s) => maisCedo(d, maisCedo(s.quando, s.adicionado)), null),
     lista: series,
   };
 }
@@ -455,7 +586,8 @@ const PAISES_IGUAIS = {
 const minutosPorEpisodio = (m, episodios) => (episodios > 1 && m >= 150 && m / episodios >= 20 ? Math.round(m / episodios) : m);
 
 // Detalhes de um filme ou de uma série no Cinemeta, reduzidos ao que as contas usam.
-// Nas séries, "e" são os dias (desde 1970) em que estrearam os episódios.
+// Nas séries, "e" são os dias (desde 1970) em que estrearam os episódios, e "s" quantos tem
+// cada temporada: [[1, 7], [2, 13]]. Os especiais (temporada 0) ficam de fora.
 export function resumirMeta(meta) {
   if (!meta) return {};
   const lista = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : []).filter(Boolean).map(semEntidades);
@@ -464,6 +596,8 @@ export function resumirMeta(meta) {
   const nota = parseFloat(meta.imdbRating);
   const episodios = (Array.isArray(meta.videos) ? meta.videos : []).filter((v) => v?.season > 0);
   const estreias = episodios.map((v) => instante(v.released || v.firstAired)).filter(Boolean).map((t) => Math.floor(t / DIA)).sort((a, b) => a - b);
+  const temporadas = new Map();
+  for (const v of episodios) contar(temporadas, v.season);
   return {
     n: meta.name ? semEntidades(meta.name) : undefined,
     a: Number.isFinite(ano) ? ano : undefined,
@@ -474,6 +608,7 @@ export function resumirMeta(meta) {
     r: Number.isFinite(nota) && nota > 0 ? nota : undefined,
     m: minutosPorEpisodio(minutos(meta.runtime), episodios.length) || undefined,
     e: estreias.length ? estreias : undefined,
+    s: temporadas.size ? [...temporadas].sort((a, b) => a[0] - b[0]) : undefined,
   };
 }
 
