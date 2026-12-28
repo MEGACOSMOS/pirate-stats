@@ -1,4 +1,4 @@
-// O Nuvio: entrar na conta, escolher o perfil e ler o histórico de filmes.
+// O Nuvio: entrar na conta, escolher o perfil e ler o histórico de filmes e séries.
 //
 // As contas do Nuvio vivem num Supabase (api.nuvio.tv). O navegador fala
 // diretamente com ele, como faz com o Stremio: a palavra-passe e as chaves de
@@ -226,4 +226,31 @@ export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = []
   }
 
   return [...itens.values()];
+}
+
+// As séries, com a data de cada episódio visto (o que lerSeriesComDatas lê). Um
+// episódio visto outra vez conta uma vez, com a data mais recente. Os registos
+// da série inteira (sem episódio) não dizem quantos episódios são: ficam de fora.
+export function seriesDoNuvio({ vistos = [], progresso = [], biblioteca = [] } = {}) {
+  const naBiblioteca = new Map(biblioteca.filter((b) => b?.content_id).map((b) => [b.content_id, b]));
+  const series = new Map();
+  for (const v of vistos) {
+    if (!v?.content_id || eFilme(v.content_type) || v.season == null || v.episode == null) continue;
+    const b = naBiblioteca.get(v.content_id);
+    if (!series.has(v.content_id)) {
+      series.set(v.content_id, {
+        id: v.content_id, nome: String(b?.name || v.title || '').trim(), poster: b?.poster || null,
+        adicionado: instanteNuvio(b?.added_at), duracao: 0, episodios: new Map(),
+      });
+    }
+    const { episodios } = series.get(v.content_id);
+    const chave = `${v.season}:${v.episode}`;
+    const quando = instanteNuvio(v.watched_at);
+    if (!episodios.has(chave) || (quando || 0) > (episodios.get(chave) || 0)) episodios.set(chave, quando);
+  }
+  for (const p of progresso) {
+    const s = series.get(p?.content_id);
+    if (s && !semEpisodio(p)) s.duracao = Math.max(s.duracao, Number(p.duration) || 0);
+  }
+  return [...series.values()].map(({ episodios, ...s }) => ({ ...s, datas: [...episodios.values()] }));
 }

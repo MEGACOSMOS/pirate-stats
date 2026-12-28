@@ -1,7 +1,7 @@
 // Confirma as contas da retrospetiva do ano (bun scripts/testar-retrospetiva.mjs):
-// quando aparece, que filmes entram, os dias, as sequências, os géneros mês a
-// mês e o perfil de quem vê.
-import { anoDaRetrospetiva, retrospetiva, resumoCompleto } from '../public/estatisticas.js';
+// quando aparece, que filmes e episódios entram, o género, o filme e a série
+// mais vistos e o perfil de quem vê.
+import { anoDaRetrospetiva, retrospetiva, resumoCompleto, resumoSeries } from '../public/estatisticas.js';
 
 let falhas = 0;
 function verifica(nome, obtido, esperado) {
@@ -46,26 +46,32 @@ resumoCompleto(vistos, metas, { fuso: LX });
 const r = retrospetiva(vistos, 2026, { fuso: LX });
 
 verifica('filmes do ano', r.total, 6);
-verifica('filmes do ano anterior', r.anterior, 2);
-verifica('marcados em lote, à parte', r.emLote, 1);
-verifica('2026 tem 365 dias, começa a uma quinta', [r.diasNoAno, r.primeiroDia], [365, 3]);
-verifica('1 de janeiro é o dia 0', r.porDia[0].length, 1);
-verifica('31 de dezembro é o último', r.porDia[364].length, 1);
-verifica('o acumulado acaba no total', r.acumulado[364], 6);
-verifica('o acumulado do ano anterior', r.acumuladoAnterior[r.acumuladoAnterior.length - 1], 2);
-verifica('dia mais cheio: 3 de março, 2 filmes', [r.diaMaisCheio.dia, r.diaMaisCheio.filmes.length], [61, 2]);
-verifica('sequência: 3 dias a partir de 1 de março', r.sequencia, { dias: 3, inicio: 59 });
-verifica('dias com filmes', r.diasComFilmes, 5);
-verifica('mês favorito: março', r.mesFavorito, 2);
-verifica('géneros', r.generos.map((x) => [x.nome, x.filmes.length]), [['Drama', 3], ['Comedy', 2], ['Crime', 1], ['Horror', 1]]);
-verifica('drama mês a mês', r.generosPorMes[0].meses, [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-verifica('realizadores', r.realizadores.map((x) => [x.nome, x.filmes.length]), [['Realizador A', 5], ['Realizador B', 1]]);
-verifica('mais antigo e mais novo', [r.maisAntigo.ano, r.maisNovo.ano], [1959, 2026]);
-verifica('melhor e pior nota', [r.melhor.nota, r.pior.nota], [8.5, 5.1]);
-verifica('mais longo e mais curto', [r.maisLongo.minutos, r.maisCurto.minutos], [180, 85]);
+verifica('por ordem, com os nomes do Cinemeta', r.filmes.map((f) => f.nome), ['Filme 1', 'Filme 2', 'Filme 3', 'Filme 4', 'Filme 5', 'Filme 6']);
+verifica('género mais visto', r.generos.map((x) => [x.nome, x.filmes.length]), [['Drama', 3], ['Comedy', 2], ['Crime', 1], ['Horror', 1]]);
+verifica('filme mais visto', r.maisVistos.map((f) => [f.nome, f.vezes]), [['Filme 4', 3]]);
+verifica('os do ano para a imagem: o mais visto e depois os de melhor nota', r.top.slice(0, 2).map((f) => f.nome), ['Filme 4', 'Filme 2']);
 verifica('horas: cada filme uma vez', r.minutos, 100 * 3 + 180 + 85 + 100);
-verifica('filme do ano: o mais revisto', r.filmeDoAno.nome, 'Filme 4');
-verifica('nomes do Cinemeta', r.filmes[0].nome, 'Filme 1');
+verifica('sem séries', [r.series, r.episodios], [[], 0]);
+verifica('sem filmes revistos não há filme mais visto', retrospetiva(vistos.filter((f) => f.vezes === 1), 2026, { fuso: LX }).maisVistos, []);
+
+// ——— As séries do ano ———
+const quando = (d) => Date.parse(d);
+const series = [
+  // Do Stremio: uma só data, conta com todos os episódios.
+  { id: 'ttA', nome: 'Série A', episodios: 10, quando: quando('2026-04-01T21:00:00Z'), duracao: 0, leituras: [{ episodios: 10, quando: quando('2026-04-01T21:00:00Z'), datas: null }] },
+  { id: 'ttB', nome: 'Série B', episodios: 60, quando: quando('2025-04-01T21:00:00Z'), duracao: 0, leituras: [{ episodios: 60, quando: quando('2025-04-01T21:00:00Z'), datas: null }] },
+  // Do Nuvio: só os episódios vistos no ano.
+  { id: 'ttC', nome: 'Série C', episodios: 3, quando: quando('2026-01-02T21:00:00Z'), duracao: 0,
+    leituras: [{ episodios: 3, quando: quando('2026-01-02T21:00:00Z'), datas: ['2025-12-30T21:00:00Z', '2026-01-01T21:00:00Z', '2026-01-02T21:00:00Z'].map(quando) }] },
+];
+const rs = resumoSeries(series, { ttA: { g: ['Comedy'], m: 30 }, ttB: { g: ['Horror'], m: 50 }, ttC: { g: ['Comedy', 'Crime'], m: 20 } });
+verifica('todas as séries', [rs.total, rs.episodios, rs.minutos], [3, 73, 10 * 30 + 60 * 50 + 3 * 20]);
+const comSeries = retrospetiva(vistos, 2026, { fuso: LX, series });
+verifica('série mais vista e episódios do ano', [comSeries.series.map((x) => [x.nome, x.episodiosAno]), comSeries.episodios], [[['Série A', 10], ['Série C', 2]], 12]);
+verifica('as séries contam para o género', comSeries.generos.slice(0, 2).map((x) => [x.nome, x.filmes.length, x.series.length]), [['Comedy', 2, 2], ['Drama', 3, 0]]);
+verifica('e para as horas', comSeries.minutos - r.minutos, 10 * 30 + 2 * 20);
+const soSeries = retrospetiva([], 2026, { fuso: LX, series });
+verifica('um ano só com séries', [soSeries.total, soSeries.episodios, soSeries.generos[0].nome, soSeries.maisVistos, soSeries.perfil], [0, 12, 'Comedy', [], null]);
 
 // O fuso: às 23:30 UTC de 31 de dezembro já é 2027 em Tóquio.
 const tokyo = retrospetiva(vistos, 2026, { fuso: 'Asia/Tokyo' });
@@ -95,9 +101,18 @@ verifica('perfil: eclético', perfilDe([
   filme('2026-02-03T19:00:00Z'), filme('2026-04-09T19:00:00Z'), filme('2026-06-17T19:00:00Z'),
 ]), 'ecletico');
 
-// Um ano sem filmes não rebenta.
+verifica('com 2 filmes não há perfil', perfilDe([filme('2026-02-03T19:00:00Z'), filme('2026-04-09T19:00:00Z')]), null);
+
+// O gráfico: quanto há de cada perfil (1 = o bastante para ser esse).
+const noites = [filme('2026-02-02T23:00:00Z', { a: 1970 }), filme('2026-04-08T23:30:00Z'), filme('2026-06-10T15:00:00Z'), filme('2026-09-15T15:00:00Z')];
+resumoCompleto(noites, metas, { fuso: LX });
+verifica('os traços do perfil', retrospetiva(noites, 2026, { fuso: LX }).tracos.map((x) => [x.nome, Math.round(x.valor * 100)]),
+  [['noite', 100], ['fim_de_semana', 0], ['maratona', 33], ['classicos', 71], ['estreias', 0]]);
+verifica('sem perfil não há traços', soSeries.tracos, []);
+
+// Um ano sem nada não rebenta.
 const vazio = retrospetiva([], 2026, { fuso: LX });
-verifica('ano vazio', [vazio.total, vazio.filmeDoAno, vazio.perfil, vazio.diaMaisCheio], [0, null, 'ecletico', null]);
+verifica('ano vazio', [vazio.total, vazio.episodios, vazio.generos, vazio.maisVistos, vazio.perfil], [0, 0, [], [], null]);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

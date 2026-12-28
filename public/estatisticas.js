@@ -125,7 +125,7 @@ export function juntarContas(contas) {
     }
   }
   for (const f of vistos.values()) if (f.quando) delete f.dataStremio;
-  return { vistos: [...vistos.values()].sort(maisRecente), porAcabar: [...porAcabar.values()].sort(maisRecente) };
+  return { vistos: [...vistos.values()].sort(maisRecente), porAcabar: [...porAcabar.values()].sort(maisRecente), series: juntarSeries(contas) };
 }
 
 // Quando se marcam vários filmes como vistos de uma vez (ou o Stremio importa
@@ -138,7 +138,9 @@ export function juntarContas(contas) {
 const LOTE_INTERVALO = 10 * 60 * 1000;
 const LOTE_MINIMO = 3;
 const PAR_INTERVALO = 60 * 1000;
-function semDataCerta(vistos) {
+// Há episódios de 5 minutos: nos episódios só conta como lote com menos de 2 entre cada.
+const LOTE_EPISODIOS = 2 * 60 * 1000;
+function semDataCerta(vistos, intervalo = LOTE_INTERVALO) {
   const comData = vistos.filter((f) => f.quando).sort((a, b) => a.quando - b.quando);
   const duvidosos = new Set();
   let serie = comData.slice(0, 1);
@@ -147,7 +149,7 @@ function semDataCerta(vistos) {
     if (serie.length >= LOTE_MINIMO || parColado) for (const f of serie) duvidosos.add(f);
   };
   for (let i = 1; i < comData.length; i++) {
-    if (comData[i].quando - comData[i - 1].quando < LOTE_INTERVALO) serie.push(comData[i]);
+    if (comData[i].quando - comData[i - 1].quando < intervalo) serie.push(comData[i]);
     else { fecharSerie(); serie = [comData[i]]; }
   }
   fecharSerie();
@@ -155,6 +157,123 @@ function semDataCerta(vistos) {
     f.dataStremio = f.quando;
     f.quando = null;
   }
+}
+
+// ——— Séries ———
+//
+// De cada série conta-se quantos episódios diferentes foram vistos:
+// { id, tipo: 'series', nome, poster, episodios, quando, adicionado, duracao,
+//   leituras: [{ episodios, quando, datas }] }, uma leitura por conta.
+// - O Stremio guarda que episódios foram vistos, mas uma só data por série, a da
+//   última vez que se viu (datas: null). Por isso, num ano, a série conta com
+//   todos os seus episódios se essa data for desse ano — a regra dos filmes.
+// - O Nuvio guarda a data de cada episódio (datas: [ms, …]), e aí o ano é exato.
+
+// Os episódios vistos no Stremio (state.watched) vêm como "<id do último>:<n>:<bits>":
+// um bit por episódio, comprimidos com zlib e em base64 (stremio-watched-bitfield).
+async function contarEpisodios(campo) {
+  const bytes = Uint8Array.from(atob(campo.slice(campo.lastIndexOf(':') + 1)), (c) => c.charCodeAt(0));
+  const claro = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  let n = 0;
+  for (let b of new Uint8Array(await new Response(claro).arrayBuffer())) for (; b; b &= b - 1) n += 1;
+  return n;
+}
+
+const eSerie = (tipo) => tipo === 'series' || tipo === 'anime';
+
+export async function lerSeries(itens) {
+  const lidas = await Promise.all((Array.isArray(itens) ? itens : []).map(async (i) => {
+    if (!i || !eSerie(i.type) || typeof i._id !== 'string') return null;
+    const s = i.state || {};
+    // Sem os bits (registos antigos), vale o contador, que sobe um por episódio.
+    let episodios = s.timesWatched || 0;
+    if (s.watched) try { episodios = await contarEpisodios(s.watched); } catch { /* fica o contador */ }
+    if (!episodios) return null;
+    return {
+      id: i._id,
+      tipo: 'series',
+      nome: i.name || i._id,
+      poster: i.poster || (i._id.startsWith('tt') ? posterDe(i._id) : null),
+      episodios,
+      quando: instante(s.lastWatched),
+      adicionado: instante(i._ctime),
+      duracao: s.duration || 0,
+    };
+  }));
+  const series = lidas.filter(Boolean);
+  semDataCerta(series, LOTE_EPISODIOS);
+  for (const s of series) s.leituras = [{ episodios: s.episodios, quando: s.quando, datas: null }];
+  return series.sort(maisEpisodios);
+}
+
+// Séries de uma conta que guarda a data de cada episódio (o Nuvio):
+// [{ id, nome, poster, adicionado, duracao, datas: [ms ou null, …] }]. Uma
+// temporada marcada de uma vez fica sem datas, como os filmes marcados em lote.
+export function lerSeriesComDatas(lista) {
+  const episodios = lista.flatMap((s) => s.datas.map((quando) => ({ s, quando })));
+  semDataCerta(episodios, LOTE_EPISODIOS);
+  const certas = new Map(lista.map((s) => [s, []]));
+  for (const e of episodios) if (e.quando) certas.get(e.s).push(e.quando);
+  return lista.filter((s) => s.datas.length).map((s) => {
+    const datas = certas.get(s).sort((a, b) => a - b);
+    const quando = datas[datas.length - 1] || null;
+    return {
+      id: s.id, tipo: 'series', nome: s.nome || s.id, poster: s.poster || (s.id.startsWith('tt') ? posterDe(s.id) : null),
+      episodios: s.datas.length, quando, adicionado: maisCedo(s.adicionado, datas[0]), duracao: s.duracao || 0,
+      leituras: [{ episodios: s.datas.length, quando, datas }],
+    };
+  }).sort(maisEpisodios);
+}
+
+const maisEpisodios = (a, b) => b.episodios - a.episodios || maisRecente(a, b);
+
+// Uma série que está nas duas contas conta uma vez, com o maior número de
+// episódios (não se somam: os episódios importados de uma para a outra repetiam-se).
+function juntarSeries(contas) {
+  const series = new Map();
+  for (const [conta, { series: lista = [] }] of Object.entries(contas)) {
+    for (const s of lista) {
+      const a = series.get(s.id);
+      series.set(s.id, !a ? { ...s, em: [conta], app: conta } : {
+        ...a,
+        app: maisRecenteQue(s, a) ? conta : a.app,
+        nome: nomeDe(a, s),
+        poster: a.poster || s.poster,
+        episodios: Math.max(a.episodios, s.episodios),
+        quando: maisTarde(a.quando, s.quando),
+        adicionado: maisCedo(a.adicionado, s.adicionado),
+        duracao: Math.max(a.duracao, s.duracao),
+        leituras: [...a.leituras, ...s.leituras],
+        em: [...a.em, conta],
+      });
+    }
+  }
+  return [...series.values()].sort(maisEpisodios);
+}
+
+// Quantos episódios de uma série contam para um ano.
+export function episodiosEm(serie, ano, fuso = 'UTC') {
+  const doAno = (ms) => !!ms && partes(ms, fuso).ano === ano;
+  return Math.max(0, ...serie.leituras.map((l) => (l.datas ? l.datas.filter(doAno).length : doAno(l.quando) ? l.episodios : 0)));
+}
+
+// Junta a cada série o que o Cinemeta sabe dela e soma tudo.
+export function resumoSeries(series, metas = {}) {
+  for (const s of series) {
+    const m = metas[s.id] || {};
+    s.ano = m.a;
+    s.nota = m.r;
+    s.generos = m.g || [];
+    s.minutos = m.m || Math.round(s.duracao / 60000) || 0; // de cada episódio
+    if (m.n && s.nome === s.id) s.nome = m.n;
+  }
+  return {
+    total: series.length,
+    episodios: series.reduce((n, s) => n + s.episodios, 0),
+    minutos: series.reduce((n, s) => n + s.episodios * s.minutos, 0),
+    desde: series.reduce((d, s) => maisCedo(d, s.adicionado), null),
+    lista: series,
+  };
 }
 
 // Partes de uma data no fuso horário de quem vê (o Cloudflare corre em UTC).
@@ -313,11 +432,6 @@ export function anoDaRetrospetiva(agora = Date.now(), fuso = 'UTC') {
   return null;
 }
 
-const DIA = 86400000;
-const diasNoAno = (ano) => (Date.UTC(ano + 1, 0, 1) - Date.UTC(ano, 0, 1)) / DIA;
-// Dia do ano (0 = 1 de janeiro) a partir das partes de uma data.
-const diaDoAno = (p) => (Date.UTC(p.ano, p.mes - 1, p.dia) - Date.UTC(p.ano, 0, 1)) / DIA;
-
 // Os perfis de quem vê, do mais marcado para o menos: o primeiro que passa o
 // seu limite ganha (pela distância ao limite); senão, "eclético".
 const PERFIS = [
@@ -328,140 +442,70 @@ const PERFIS = [
   ['estreias', (x) => x.recentes / 0.4],
 ];
 
-// Tudo o que a retrospetiva mostra de um ano. `vistos` tem de vir de
-// resumoCompleto (que junta a cada filme os géneros, a nota, a duração…).
-// Conta cada filme pela última vez que foi visto (é a data que o Stremio e o
-// Nuvio guardam); os filmes marcados em lote, sem data certa, ficam de fora.
-export function retrospetiva(vistos, ano, { fuso = 'UTC' } = {}) {
-  const doAno = [];
-  const doAnterior = [];
-  let emLote = 0;
-  for (const f of vistos) {
-    if (!f.quando) {
-      if (f.dataStremio && partes(f.dataStremio, fuso).ano === ano) emLote += 1;
-      continue;
-    }
-    const p = partes(f.quando, fuso);
-    if (p.ano === ano) doAno.push({ f, p, d: diaDoAno(p) });
-    else if (p.ano === ano - 1) doAnterior.push({ f, p, d: diaDoAno(p) });
-  }
-  doAno.sort((a, b) => a.f.quando - b.f.quando);
-
-  // Dia a dia: quantos filmes em cada dia, e o acumulado deste ano e do anterior.
-  const nDias = diasNoAno(ano);
-  const porDia = Array.from({ length: nDias }, () => []);
-  for (const x of doAno) porDia[x.d].push(x.f);
-  const acumular = (lista, n) => {
-    const conta = Array(n).fill(0);
-    for (const x of lista) conta[Math.min(x.d, n - 1)] += 1;
-    for (let i = 1; i < n; i++) conta[i] += conta[i - 1];
-    return conta;
-  };
-  const acumulado = acumular(doAno, nDias);
-  const acumuladoAnterior = acumular(doAnterior, diasNoAno(ano - 1));
-
-  // O dia mais cheio e a maior sequência de dias seguidos com filmes.
-  let diaMaisCheio = null;
-  porDia.forEach((filmes, d) => {
-    if (filmes.length && (!diaMaisCheio || filmes.length > diaMaisCheio.filmes.length)) diaMaisCheio = { dia: d, filmes };
-  });
-  let sequencia = { dias: 0, inicio: null };
+// O perfil, a partir dos filmes do ano ({ f, p: partes da data }), e os traços: quanto
+// há de cada perfil (1 = o bastante para ser esse; ganha o maior).
+function perfilDe(doAno, ano) {
+  const porDia = new Map(); // dia (em dias desde 1970) → filmes
+  for (const { p } of doAno) contar(porDia, Date.UTC(p.ano, p.mes - 1, p.dia) / 86400000);
+  let sequencia = 0;
   let corrida = 0;
-  for (let d = 0; d < nDias; d++) {
-    corrida = porDia[d].length ? corrida + 1 : 0;
-    if (corrida > sequencia.dias) sequencia = { dias: corrida, inicio: d - corrida + 1 };
+  let antes = null;
+  for (const d of [...porDia.keys()].sort((a, b) => a - b)) {
+    corrida = d - 1 === antes ? corrida + 1 : 1;
+    sequencia = Math.max(sequencia, corrida);
+    antes = d;
   }
-
-  // Quando: por mês, dia da semana, hora, e a grelha dia da semana × hora.
-  const porMes = Array.from({ length: 12 }, () => []);
-  const porSemana = Array.from({ length: 7 }, () => []);
-  const porHora = Array.from({ length: 24 }, () => []);
-  const grelha = Array.from({ length: 7 }, () => Array(24).fill(0));
-  for (const { f, p } of doAno) {
-    porMes[p.mes - 1].push(f);
-    porSemana[p.semana].push(f);
-    porHora[p.hora].push(f);
-    grelha[p.semana][p.hora] += 1;
-  }
-  const maior = (listas) => listas.reduce((m, l, i) => (l.length > listas[m].length ? i : m), 0);
-
-  // O quê: géneros (e os 5 primeiros mês a mês), realizadores, atores, países.
-  const filmes = doAno.map((x) => x.f);
-  const agrupar = (campo) => {
-    const m = new Map();
-    for (const f of filmes) for (const v of f[campo] || []) { if (!m.has(v)) m.set(v, []); m.get(v).push(f); }
-    return [...m].map(([nome, lista]) => ({ nome, filmes: lista }))
-      .sort((a, b) => b.filmes.length - a.filmes.length || a.nome.localeCompare(b.nome, 'pt'));
-  };
-  const generos = agrupar('generos');
-  const generosPorMes = generos.slice(0, 5).map((g) => ({
-    nome: g.nome,
-    meses: porMes.map((lista) => lista.filter((f) => f.generos.includes(g.nome)).length),
-  }));
-
-  // Quando estrearam, as notas e as durações.
-  const comAno = filmes.filter((f) => f.ano).sort((a, b) => a.ano - b.ano);
-  const comNota = filmes.filter((f) => f.nota).sort((a, b) => b.nota - a.nota || a.nome.localeCompare(b.nome, 'pt'));
-  const comDuracao = filmes.filter((f) => f.minutos).sort((a, b) => b.minutos - a.minutos);
-  const minutosVistos = filmes.reduce((s, f) => s + (f.minutos || 0), 0);
-  const parte = (n) => (filmes.length ? n / filmes.length : 0);
-
-  // O filme do ano: o mais revisto; sem revistos, o de melhor nota.
-  const revistos = filmes.filter((f) => f.vezes > 1).sort((a, b) => b.vezes - a.vezes || (b.nota || 0) - (a.nota || 0));
-  const top = [...filmes].sort((a, b) => b.vezes - a.vezes || (b.nota || 0) - (a.nota || 0) || b.quando - a.quando).slice(0, 5);
-
+  const parte = (lista, conta) => (lista.length ? lista.filter(conta).length / lista.length : 0);
+  const comAno = doAno.filter((x) => x.f.ano);
   const indicadores = {
-    noite: parte(filmes.filter((f) => { const h = partes(f.quando, fuso).hora; return h >= 22 || h < 5; }).length),
-    fimDeSemana: parte(porSemana[5].length + porSemana[6].length),
-    maxDia: diaMaisCheio?.filmes.length || 0,
-    sequencia: sequencia.dias,
-    antigos: comAno.length ? comAno.filter((f) => f.ano < 1980).length / comAno.length : 0,
-    recentes: comAno.length ? comAno.filter((f) => f.ano >= ano - 1).length / comAno.length : 0,
+    noite: parte(doAno, ({ p }) => p.hora >= 22 || p.hora < 5),
+    fimDeSemana: parte(doAno, ({ p }) => p.semana >= 5),
+    maxDia: Math.max(0, ...porDia.values()),
+    sequencia,
+    antigos: parte(comAno, ({ f }) => f.ano < 1980),
+    recentes: parte(comAno, ({ f }) => f.ano >= ano - 1),
   };
-  const pontosPerfil = Object.fromEntries(PERFIS.map(([nome, nota]) => [nome, nota(indicadores)]));
-  const pontos = Object.entries(pontosPerfil).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]);
+  const tracos = PERFIS.map(([nome, nota]) => ({ nome, valor: nota(indicadores) }));
+  const [maior] = tracos.filter((x) => x.valor >= 1).sort((a, b) => b.valor - a.valor);
+  return { perfil: maior?.nome || 'ecletico', tracos };
+}
 
+// Tudo o que a retrospetiva mostra de um ano. `vistos` tem de vir de
+// resumoCompleto e `series` de resumoSeries (que juntam os géneros, a nota e a
+// duração). Cada filme conta no ano em que foi visto pela última vez (é a data
+// que o Stremio e o Nuvio guardam); os marcados em lote, sem data certa, ficam
+// de fora. Os episódios contam pela regra de episodiosEm.
+export function retrospetiva(vistos, ano, { fuso = 'UTC', series = [] } = {}) {
+  const doAno = vistos.filter((f) => f.quando).map((f) => ({ f, p: partes(f.quando, fuso) }))
+    .filter((x) => x.p.ano === ano).sort((a, b) => a.f.quando - b.f.quando);
+  const filmes = doAno.map((x) => x.f);
+  const seriesDoAno = series.map((s) => ({ ...s, episodiosAno: episodiosEm(s, ano, fuso) }))
+    .filter((s) => s.episodiosAno).sort((a, b) => b.episodiosAno - a.episodiosAno || maisRecente(a, b));
+
+  // O género mais visto: o que está em mais filmes e séries (cada série conta uma vez).
+  const generos = new Map();
+  const juntar = (lista, campo) => {
+    for (const x of lista) for (const g of x.generos || []) {
+      if (!generos.has(g)) generos.set(g, { nome: g, filmes: [], series: [] });
+      generos.get(g)[campo].push(x);
+    }
+  };
+  juntar(filmes, 'filmes');
+  juntar(seriesDoAno, 'series');
+  const titulos = (g) => g.filmes.length + g.series.length;
+
+  const top = [...filmes].sort((a, b) => b.vezes - a.vezes || (b.nota || 0) - (a.nota || 0) || b.quando - a.quando);
   return {
     ano,
     filmes,
     total: filmes.length,
-    anterior: doAnterior.length,
-    emLote,
-    minutos: minutosVistos,
-    diasNoAno: nDias,
-    primeiroDia: (new Date(Date.UTC(ano, 0, 1)).getUTCDay() + 6) % 7, // 0 = segunda
-    porDia,
-    acumulado,
-    acumuladoAnterior,
-    diaMaisCheio,
-    sequencia,
-    diasComFilmes: porDia.filter((l) => l.length).length,
-    porMes,
-    porSemana,
-    porHora,
-    grelha,
-    mesFavorito: filmes.length ? maior(porMes) : null,
-    diaFavorito: filmes.length ? maior(porSemana) : null,
-    horaFavorita: filmes.length ? maior(porHora) : null,
-    generos,
-    generosPorMes,
-    realizadores: agrupar('realizadores'),
-    atores: agrupar('elenco'),
-    paises: agrupar('paises'),
-    comAno,
-    maisAntigo: comAno[0] || null,
-    maisNovo: comAno[comAno.length - 1] || null,
-    idadeMedia: comAno.length ? comAno.reduce((s, f) => s + (ano - f.ano), 0) / comAno.length : null,
-    comNota,
-    notaMedia: comNota.length ? comNota.reduce((s, f) => s + f.nota, 0) / comNota.length : null,
-    melhor: comNota[0] || null,
-    pior: comNota.length > 1 ? comNota[comNota.length - 1] : null,
-    maisLongo: comDuracao[0] || null,
-    maisCurto: comDuracao.length > 1 ? comDuracao[comDuracao.length - 1] : null,
-    filmeDoAno: revistos[0] || comNota[0] || filmes[filmes.length - 1] || null,
-    top,
-    indicadores,
-    pontosPerfil, // 1 = no limite do perfil
-    perfil: pontos[0]?.[0] || 'ecletico',
+    series: seriesDoAno,
+    episodios: seriesDoAno.reduce((n, s) => n + s.episodiosAno, 0),
+    minutos: filmes.reduce((n, f) => n + (f.minutos || 0), 0) + seriesDoAno.reduce((n, s) => n + s.episodiosAno * (s.minutos || 0), 0),
+    generos: [...generos.values()].sort((a, b) => titulos(b) - titulos(a) || b.filmes.length - a.filmes.length || a.nome.localeCompare(b.nome, 'pt')),
+    // Os mais vistos: só há se algum foi visto mais do que uma vez.
+    maisVistos: top.filter((f) => f.vezes > 1).slice(0, 4),
+    top: top.slice(0, 5),
+    ...(filmes.length >= 3 ? perfilDe(doAno, ano) : { perfil: null, tracos: [] }), // com menos filmes não diz nada
   };
 }

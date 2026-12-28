@@ -1,7 +1,9 @@
-// Gera src/demo.json: uma biblioteca do Stremio fictícia (filmes reais, histórico
-// inventado) no mesmo formato que a API do Stremio devolve. Serve para o botão
+// Gera src/demo.json: uma biblioteca do Stremio fictícia (filmes e séries reais,
+// histórico inventado) no mesmo formato que a API do Stremio devolve. Serve para o botão
 // "Ver um exemplo" e para testar sem uma conta verdadeira.
 // Correr com: bun scripts/gerar-demo.mjs
+
+import { deflateSync } from 'node:zlib';
 
 const IDS = `tt0111161 tt0068646 tt0468569 tt0071562 tt0050083 tt0108052 tt0167260 tt0110912
 tt0120737 tt0060196 tt0109830 tt0137523 tt1375666 tt0167261 tt0080684 tt0133093 tt0099685
@@ -15,7 +17,13 @@ tt0993846 tt2380307 tt4633694 tt7286456 tt6966692 tt1392190 tt2267998 tt1130884 
 tt0118715 tt0107290 tt0120338 tt3783958 tt5013056 tt1856101 tt0083658 tt0081505 tt0062622`
   .split(/\s+/).filter(Boolean);
 const POR_ACABAR = ['tt0499549', 'tt0848228', 'tt0758758'];
-const SERIES = [['tt0903747', 'Breaking Bad'], ['tt0944947', 'Game of Thrones']];
+// Séries: [id, episódios vistos (do primeiro em diante), quando se viu o último].
+const SERIES = [
+  ['tt0903747', 62, '2024-02-18T22:40:00Z'], ['tt0944947', 40, '2023-11-05T23:10:00Z'], ['tt0386676', 74, '2025-08-23T21:15:00Z'],
+  ['tt7366338', 5, '2025-01-12T22:05:00Z'], ['tt11280740', 19, '2026-03-22T22:30:00Z'], ['tt4574334', 34, '2026-01-10T23:20:00Z'],
+  ['tt3581920', 16, '2026-06-01T21:50:00Z'], ['tt2861424', 21, '2026-09-13T20:35:00Z'], ['tt10919420', 9, '2026-07-04T22:10:00Z'],
+  ['tt0141842', 13, '2025-04-27T21:00:00Z'],
+];
 
 let semente = 20261007;
 const aleatorio = () => {
@@ -31,11 +39,11 @@ const escolher = (pesos) => {
   return pesos.length - 1;
 };
 
-async function meta(id) {
-  const r = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${id}.json`);
+async function meta(id, tipo = 'movie') {
+  const r = await fetch(`https://v3-cinemeta.strem.io/meta/${tipo}/${id}.json`);
   const m = (await r.json()).meta || {};
   const min = Number(/(\d+)\s*min/.exec(m.runtime || '')?.[1]) || 110;
-  return { name: m.name || id, min };
+  return { name: m.name || id, min, videos: m.videos || [] };
 }
 
 const INICIO = Date.parse('2023-01-15T00:00:00Z');
@@ -90,9 +98,20 @@ for (const id of POR_ACABAR) {
   const { name, min } = await meta(id);
   biblioteca.push(item(id, name, min, { vezes: 0, parado: 0.2 + aleatorio() * 0.5 }));
 }
-for (const [id, name] of SERIES) {
-  const s = item(id, name, 50, { vezes: 12 });
-  s.type = 'series';
+for (const [id, vistos, ultima] of SERIES) {
+  const { name, min, videos } = await meta(id, 'series');
+  const episodios = videos.filter((v) => v.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
+  const ultimo = episodios[vistos - 1].id;
+  // Os episódios vistos, como o Stremio os guarda: um bit por episódio (ver lerSeries).
+  const bits = new Uint8Array(Math.ceil(episodios.length / 8));
+  for (let i = 0; i < vistos; i++) bits[i >> 3] |= 1 << (i % 8);
+  const s = item(id, name, min, { vezes: vistos });
+  Object.assign(s, { type: 'series', _ctime: new Date(Date.parse(ultima) - 90 * 864e5).toISOString(), _mtime: new Date(ultima).toISOString() });
+  Object.assign(s.state, {
+    lastWatched: new Date(ultima).toISOString(), overallTimeWatched: vistos * min * 60000, video_id: ultimo,
+    watched: `${ultimo}:${vistos}:${deflateSync(bits).toString('base64')}`,
+  });
+  s.behaviorHints.defaultVideoId = null;
   biblioteca.push(s);
 }
 

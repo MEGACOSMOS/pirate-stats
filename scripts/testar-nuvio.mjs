@@ -1,9 +1,9 @@
 // Confirma a tradução do histórico do Nuvio para o formato do Stremio
 // (bun scripts/testar-nuvio.mjs): datas nos três formatos, episódios e
-// séries de fora, filmes a meio, o limiar dos 90 %, as contas que se seguem e
-// o Stremio e o Nuvio juntos.
-import { bibliotecaDoNuvio, instanteNuvio } from '../public/nuvio.js';
-import { lerBiblioteca, juntarContas, resumoBase } from '../public/estatisticas.js';
+// séries fora dos filmes, filmes a meio, o limiar dos 90 %, as contas que se
+// seguem, os episódios das séries e o Stremio e o Nuvio juntos.
+import { bibliotecaDoNuvio, seriesDoNuvio, instanteNuvio } from '../public/nuvio.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, episodiosEm, juntarContas, resumoBase } from '../public/estatisticas.js';
 
 let falhas = 0;
 const confere = (nome, obtido, esperado) => {
@@ -25,7 +25,7 @@ const vistos = [
   // O mesmo filme visto outra vez: fica a data mais recente.
   { content_id: 'tt0111161', content_type: 'movie', title: 'The Shawshank Redemption', season: null, episode: null, watched_at: dia(20) },
   { content_id: 'tt0068646', content_type: 'film', title: '', season: null, episode: null, watched_at: 20260110220000 },
-  // Episódios e séries não contam.
+  // Episódios e séries não contam como filmes.
   { content_id: 'tt0903747', content_type: 'series', title: 'Breaking Bad', season: 1, episode: 1, watched_at: dia(5) },
   { content_id: 'tt0903747', content_type: 'series', title: 'Breaking Bad', season: null, episode: null, watched_at: dia(6) },
 ];
@@ -103,6 +103,47 @@ const importado = juntarContas({
 });
 confere('juntos: importado mais tarde noutra app, abre onde foi visto', importado.vistos[0].app, 'stremio');
 confere('juntos: ordem pela data', juntos.vistos.slice(0, 4).map((f) => f.id), ['tt0111161', 'tt0120737', 'tt0133093', 'tt0068646']);
+
+// ——— Séries: no Nuvio cada episódio tem a sua data ———
+const episodio = (id, season, episode, watched_at, title = 'Breaking Bad') => ({ content_id: id, content_type: 'series', title, season, episode, watched_at });
+const seriesNuvio = lerSeriesComDatas(seriesDoNuvio({
+  vistos: [
+    ...vistos, // S1E1 em janeiro de 2026 e a própria série, que não é um episódio
+    episodio('tt0903747', 1, 1, dia(28)), // o mesmo episódio outra vez: conta um, na última data
+    episodio('tt0903747', 1, 2, Date.UTC(2025, 11, 30, 21)),
+    episodio('tt0903747', 1, 3, null), // sem data
+    // Uma temporada marcada de uma vez: conta, mas sem datas.
+    ...[1, 2, 3, 4].map((n) => episodio('tt7366338', 1, n, dia(9) + n * 1000, 'Chernobyl')),
+  ],
+  progresso,
+  biblioteca: [{ content_id: 'tt7366338', content_type: 'series', name: 'Chernobyl (2019)', poster: 'https://exemplo/chernobyl.jpg', added_at: dia(2) }],
+}));
+const bb = seriesNuvio.find((s) => s.id === 'tt0903747');
+const ch = seriesNuvio.find((s) => s.id === 'tt7366338');
+confere('séries: episódios diferentes', seriesNuvio.map((s) => [s.nome, s.episodios]), [['Chernobyl (2019)', 4], ['Breaking Bad', 3]]);
+confere('séries: a data é a do último episódio', bb.quando, dia(28));
+confere('séries: cada episódio no seu ano', [episodiosEm(bb, 2026), episodiosEm(bb, 2025)], [1, 1]);
+confere('séries: temporada marcada de uma vez fica sem data', [ch.quando, episodiosEm(ch, 2026)], [null, 0]);
+confere('séries: duração do episódio e capa', [bb.duracao, ch.poster], [2800000, 'https://exemplo/chernobyl.jpg']);
+
+// ——— Séries: no Stremio, os episódios vêm em bits e há uma só data ———
+const serie = (id, name, estado, type = 'series') => ({ ...doStremio(id, name, estado), type });
+const seriesStremio = await lerSeries([
+  // O exemplo dos testes do próprio Stremio: 5 episódios vistos.
+  serie('tt2934286', 'Halo', { timesWatched: 9, watched: 'tt2934286:1:5:5:eJyTZwAAAEAAIA==', lastWatched: new Date(dia(11)).toISOString() }),
+  serie('tt0903747', 'Breaking Bad', { timesWatched: 2, lastWatched: new Date(dia(3)).toISOString() }), // registo antigo: vale o contador
+  serie('kitsu:1', 'Cowboy Bebop', { timesWatched: 4, watched: 'estragado', lastWatched: '' }, 'anime'),
+  serie('tt0944947', 'Game of Thrones', { timesWatched: 0, watched: null }), // só na biblioteca
+  doStremio('tt0133093', 'The Matrix', { timesWatched: 1 }),
+]);
+confere('séries do Stremio: episódios', seriesStremio.map((s) => [s.nome, s.episodios]), [['Halo', 5], ['Cowboy Bebop', 4], ['Breaking Bad', 2]]);
+confere('séries do Stremio: contam no ano da última vez', [episodiosEm(seriesStremio[0], 2026), episodiosEm(seriesStremio[0], 2025), episodiosEm(seriesStremio[1], 2026)], [5, 0, 0]);
+confere('sem biblioteca não há séries', await lerSeries(null), []);
+
+const seriesJuntas = juntarContas({ stremio: { ...noStremio, series: seriesStremio }, nuvio: { ...noNuvio, series: seriesNuvio } }).series;
+const bbJunta = seriesJuntas.find((s) => s.id === 'tt0903747');
+confere('séries juntas: uma vez, sem somar episódios', [seriesJuntas.length, bbJunta.episodios, bbJunta.em, bbJunta.app], [4, 3, ['stremio', 'nuvio'], 'nuvio']);
+confere('séries juntas: o ano com mais episódios das duas contas', [episodiosEm(bbJunta, 2026), episodiosEm(bbJunta, 2025)], [2, 1]);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

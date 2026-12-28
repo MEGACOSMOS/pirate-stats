@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pirate Stats</title>
-  <meta name="description" content="Estatísticas de todos os filmes que já viste no Stremio.">
+  <meta name="description" content="Estatísticas de todos os filmes e séries que já viste no Stremio.">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -25,7 +25,7 @@
     <!-- Entrar -->
     <section class="entrada" id="vista-entrada" hidden>
       <h1 data-t="entrada_titulo">Tudo o que já viste no Stremio ou no Nuvio, em números.</h1>
-      <p data-t="entrada_texto">Quantos filmes, quantas horas, os teus géneros, realizadores e atores preferidos, os dias e as horas
+      <p data-t="entrada_texto">Quantos filmes e episódios, quantas horas, os teus géneros, realizadores e atores preferidos, os dias e as horas
         em que mais vês — e uma extensão que põe tudo isto dentro do próprio Stremio.</p>
 
       <!-- data-app="nuvio": o mesmo texto do Stremio, com o nome do Nuvio (painel.js). -->
@@ -149,6 +149,12 @@
           <div id="g-tempo"></div>
         </article>
 
+        <article class="cartao" id="cartao-series" hidden>
+          <div class="cabeca"><div><h2 data-t="g_series">As séries que mais viste</h2><p id="t-series"></p></div></div>
+          <div class="filmes" id="series"></div>
+          <div class="mais"><button class="botao fantasma" id="ver-mais-series" hidden data-t="ver_mais">Mostrar mais</button></div>
+        </article>
+
         <article class="cartao metade">
           <div class="cabeca"><div><h2 data-t="g_generos">Géneros</h2><p data-t="g_generos_sub">Um filme pode ter vários géneros.</p></div></div>
           <div id="g-generos"></div>
@@ -238,7 +244,6 @@
     <div class="retro-palco" id="retro-palco"></div>
     <button class="retro-seta retro-ant" id="retro-ant" type="button" aria-label="Anterior">‹</button>
     <button class="retro-seta retro-seg" id="retro-seg" type="button" aria-label="Seguinte">›</button>
-    <div class="retro-dica" id="retro-dica" role="tooltip" hidden></div>
   </dialog>
 
   <dialog id="janela-instalar">

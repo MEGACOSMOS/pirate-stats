@@ -10,7 +10,7 @@
 //   /<cfg>/manifest.json                 extensão de uma pessoa
 //   /<cfg>/catalog/movie/<id>[/<extra>].json
 //   /<cfg>/meta/movie/mvest:<cartão>.json
-//   /<cfg>/biblioteca.json               filmes da biblioteca, para o painel
+//   /<cfg>/biblioteca.json               filmes e séries da biblioteca, para o painel
 //   /<cfg>/configure                     o painel (botão "Configurar" do Stremio)
 //   /api/ligar                           cria o <cfg> (a partir da chave de sessão ou de outro <cfg>)
 //   /cartao.png (e /cartao.svg)          capa dos cartões de estatísticas
@@ -19,7 +19,7 @@
 // <cfg> = "demo" (ou "demo-en", "demo-fr"…) usa a biblioteca de exemplo em src/demo.json.
 
 import DEMO from './demo.json';
-import { lerBiblioteca, acertarVezes, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
+import { lerBiblioteca, lerSeries, resumoSeries, acertarVezes, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
 import { textos, linguaDe, codigoLingua, LINGUAS } from '../public/textos.js';
 import { svgCartao } from './cartao.js';
 import { Resvg, initWasm } from '@resvg/resvg-wasm';
@@ -32,7 +32,7 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.5.0';
+const VERSAO = '1.6.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/movie/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
@@ -118,7 +118,7 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   }
 
   if (recurso === 'biblioteca.json') {
-    return json({ itens: itens.filter((i) => i && i.type === 'movie'), demo: !!cfg.demo, lingua: cfg.l || null, revisoes: cfg.r !== false });
+    return json({ itens: itens.filter((i) => i && ['movie', 'series', 'anime'].includes(i.type)), demo: !!cfg.demo, lingua: cfg.l || null, revisoes: cfg.r !== false });
   }
 
   const { vistos } = lerBiblioteca(itens);
@@ -131,7 +131,7 @@ async function encaminhar(pedido, env, url, partes, contexto) {
     const extra = Object.fromEntries(new URLSearchParams((extraTexto || '').replace(/\.json$/, '')));
     const catId = id.replace(/\.json$/, '');
     if (catId === 'mv-estatisticas') {
-      return json({ metas: cartoes(vistos, fuso, origem, base, t).map(previa), cacheMaxAge: 300 });
+      return json({ metas: cartoes(vistos, await lerSeries(itens), fuso, origem, base, t).map(previa), cacheMaxAge: 300 });
     }
     if (catId === 'mv-vistos') {
       const lista = ordenar(vistos, extra.genre, t);
@@ -148,7 +148,7 @@ async function encaminhar(pedido, env, url, partes, contexto) {
 
   if (recurso === 'meta') {
     const id = (partes[3] || '').replace(/\.json$/, '');
-    const cartao = cartoes(vistos, fuso, origem, base, t).find((c) => c.id === id);
+    const cartao = cartoes(vistos, await lerSeries(itens), fuso, origem, base, t).find((c) => c.id === id);
     return cartao ? json({ meta: cartao, cacheMaxAge: 300 }) : json({ meta: null }, { estado: 404 });
   }
 
@@ -207,8 +207,9 @@ const barra = (n, max) => '█'.repeat(Math.max(n ? 1 : 0, Math.round((n / (max 
 const maiuscula = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
 // Os "filmes" falsos que aparecem na fila "As minhas estatísticas".
-function cartoes(vistos, fuso, origem, base, t) {
+function cartoes(vistos, series, fuso, origem, base, t) {
   const r = resumoBase(vistos, { fuso });
+  const rs = resumoSeries(series);
   const painelUrl = `${base}/configure`;
   const fundo = r.ultimos[0]?.id?.startsWith('tt') ? fundoDe(r.ultimos[0].id) : `${origem}/fundo.jpg`;
   const data = (ms) => t.dataLonga(ms, fuso);
@@ -224,9 +225,24 @@ function cartoes(vistos, fuso, origem, base, t) {
     });
   };
 
-  if (!r.total) {
+  if (!r.total && !rs.episodios) {
     const [rotulo, sub, nome, desc] = t.c_vazio;
     cartao('vazio', rotulo, '0', sub, nome, desc);
+    return lista;
+  }
+  const cartaoPainel = () => {
+    const [rotulo, valor, sub, nome, desc] = t.c_painel;
+    cartao('painel', rotulo, valor, sub, nome, desc);
+  };
+  const cartaoEpisodios = () => {
+    if (!rs.episodios) return;
+    cartao('episodios', t.c_ep_rotulo, t.numero(rs.episodios), t.series(rs.total),
+      `${t.episodios(rs.episodios)} · ${t.series(rs.total)}`,
+      `${t.c_ep_desc}\n${linhas(rs.lista.slice(0, 25).map((s) => `${s.nome} — ${t.episodios(s.episodios)}`))}`);
+  };
+  if (!r.total) { // só séries
+    cartaoEpisodios();
+    cartaoPainel();
     return lista;
   }
 
@@ -237,6 +253,7 @@ function cartoes(vistos, fuso, origem, base, t) {
     t.c_total_desc(t.filmes(r.total), r.desde ? data(r.desde) : null)
     + (r.revistos ? t.c_total_revistos(r.revistos, t.numero(r.vezesTotal)) : '')
     + `\n\n${t.c_total_painel}`);
+  cartaoEpisodios();
 
   const horas = horasDe(r.tempoReal);
   if (horas > 0) {
@@ -290,8 +307,7 @@ function cartoes(vistos, fuso, origem, base, t) {
       `${t.c_mes_desc}\n${linhas(meses.map(([m, n]) => `${t.mesAno(m)} — ${t.filmes(n)}`))}${semData}`);
   }
 
-  const [rotulo, valor, sub, nome, desc] = t.c_painel;
-  cartao('painel', rotulo, valor, sub, nome, desc);
+  cartaoPainel();
   return lista;
 }
 

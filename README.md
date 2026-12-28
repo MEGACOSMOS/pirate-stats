@@ -1,6 +1,6 @@
 # Pirate Stats
 
-**Statistics for every movie you've watched on Stremio and Nuvio — from either app, or from both together.**
+**Statistics for every movie and series you've watched on Stremio and Nuvio — from either app, or from both together.**
 
 👉 **[piratestats.stream](https://piratestats.stream)** · [see the example](https://piratestats.stream/?exemplo&lang=en)
 
@@ -8,9 +8,9 @@
 
 [Stremio](https://www.stremio.com) and [Nuvio](https://nuvio.tv) both keep a history of everything you watch, but
 neither shows you anything about it. Pirate Stats reads that history (with your permission) — from your Stremio
-account, your Nuvio account, or both at once — adds the details of each movie, and shows you how many movies you've
-watched, how many hours you've spent on them, which genres, decades, directors and actors you like most, and on which
-days and at what times you watch.
+account, your Nuvio account, or both at once — adds the details of each title, and shows you how many movies and how
+many episodes you've watched, how many hours you've spent on them, which genres, decades, directors and actors you
+like most, and on which days and at what times you watch.
 
 ## Stremio, Nuvio, or both
 
@@ -25,7 +25,7 @@ Sign in with the app you use. If you use both, sign in with both: the dashboard 
 | **Statistics inside the app** | ✓ The add-on adds them to Stremio's home screen | — (see [Limitations](#limitations)) |
 
 **Both together** — once you're in with one app, click **Add my Nuvio account** (or **Add my Stremio account**)
-above the numbers. A movie that's in both counts once, and a switch (**Stremio + Nuvio** / **Stremio** / **Nuvio**)
+above the numbers. A movie or series that's in both counts once, and a switch (**Stremio + Nuvio** / **Stremio** / **Nuvio**)
 shows the two together or one at a time. The **Watched on both** tile says how many movies are in both apps and how
 many in only one. Clicking a movie opens it in the app you watched it on — the more recent one when it's in both.
 
@@ -33,23 +33,24 @@ many in only one. Clicking a movie opens it in the app you watched it on — the
 
 **In the dashboard** (in any web browser, for Stremio, Nuvio or both)
 
-- **Your year in review** — every December (and through January), a banner at the top opens a story of your year
-  in movies, one screen at a time: how many movies, and how the year compares with the last; hours and a calendar of
-  every day; the weekday and hour you watch, as a radial clock; your genres month by month; your directors as
-  bubbles; when your movies came out; ratings against runtime; your viewer profile on a radar; your movie of the
-  year; and a summary you can **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
-- **The headline numbers** — movies watched, hours of movies, movies this year, average IMDb rating, favourite
-  genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
+- **Your year in review** — every December (and through January), a banner at the top opens a short story of your
+  year, one simple screen at a time: how many movies and episodes you watched, and the hours; your most-watched
+  genre; your most-watched movie (if you watched any more than once); your most-watched series; what kind of viewer
+  you are (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can
+  **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
+- **The headline numbers** — movies and episodes watched, side by side; hours of movies, number of series, movies this
+  year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
   how many movies are in both.
 - **Movies over time** — by month (last two years) or by year.
-- **Genres, release decades, days of the week and times of day.**
+- **Your series**, with the number of episodes you've watched of each.
+- **Genres, release decades, days of the week and times of day**, for movies.
 - **The directors, actors and countries** that show up most in what you watch.
 - **Highlights** — best and worst rated, the longest, the shortest, the oldest, the one you rewatched most.
 - **Movies you left halfway.**
 - **The full list of your movies**, with posters, search, filters by genre and by the year you watched them,
   several sort orders, and a button to **download everything as an Excel file**.
 
-Every chart has hover tooltips (listing the movies) and a table view, and **clicking any bar opens a page with all of its movies** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
+Every chart in the dashboard has hover tooltips (listing the movies) and a table view, and **clicking any bar opens a page with all of its movies** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
 ![Charts for genres, decades, days, times of day, directors, actors and countries](docs/charts.jpg)
 
@@ -58,7 +59,7 @@ Every chart has hover tooltips (listing the movies) and a table view, and **clic
 Once installed, the add-on adds two rows to Stremio's home screen:
 
 - **My statistics** — cards with the headline numbers. Each card opens a page with more detail
-  (your latest movies, the most rewatched, days of the week as bars, your best months…).
+  (your latest movies, your series, the most rewatched, days of the week as bars, your best months…).
 - **Movies I've watched** — every movie you've watched, which you can sort in *Discover* by most recent,
   oldest, most rewatched or A to Z.
 
@@ -94,7 +95,11 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 **Both apps**
 
-- Only movies are counted; series are left out.
+- **Series are counted in episodes**: each different episode counts once, however many times you've watched it. Series
+  have their own card and count towards the year in review; the charts, highlights and the Excel file are about movies.
+- **Episodes marked as watched all at once** (3 or more less than 2 minutes apart, a whole season for example) count in
+  your total but not in any year.
+- **The most-watched genre of the year** is the one with the most titles; each series counts as one title.
 - **Only the last time you watched each movie is kept.** The month, day and time charts use that date: a movie
   watched in 2021 and again in 2023 counts in 2023.
 - **Movies marked as watched all at once** (or imported) get the date of that moment. Pirate Stats recognises them
@@ -105,6 +110,9 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 **Stremio**
 
+- **Stremio keeps one date per series, not per episode** — the last time you watched it. In the year in review, a
+  series therefore counts with all the episodes you've ever watched of it, in the year you last watched it (the same
+  rule as movies). The year in review says so in a note.
 - A movie counts as watched exactly when Stremio says so: once 70 % of it has played, or when you mark it as
   watched. Unmarking it removes it.
 - **Rewatches are estimated.** Stremio only counts a movie as watched once — rewatching it never raises its
@@ -117,6 +125,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 **Nuvio**
 
+- Nuvio keeps a date for every episode, so the episodes of each year are exact.
 - A movie counts as watched exactly when Nuvio says so: once 90 % of it has played, or when you mark it as watched.
 - Nuvio doesn't keep the playback time or how many times you watched a movie, so the "time playing" and
   "rewatched" numbers are left out, and each movie counts once.
@@ -128,11 +137,12 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 **Both together**
 
 - A movie in both apps counts once, with the most recent date. Its rewatches are the higher of the two, not the sum
-  (a history imported from one app into the other would otherwise count twice).
+  (a history imported from one app into the other would otherwise count twice). The same goes for the episodes of a
+  series.
 
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
-logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio and for joining the two
-apps, `scripts/testar-retrospetiva.mjs` for the year in review, and `scripts/testar-linguas.mjs` for every text in every language.
+logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
+two apps, `scripts/testar-retrospetiva.mjs` for the year in review, and `scripts/testar-linguas.mjs` for every text in every language.
 
 ## For developers
 
@@ -146,10 +156,10 @@ add-on. (The code and its comments are in Portuguese.)
 | `src/cartao.js` | The stat-card design (SVG), turned into PNG with [resvg](https://github.com/RazrFalcon/resvg) because Stremio's phone and TV apps don't show SVG |
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
-| `public/retrospetiva.js` | The year in review: its screens and charts (hand-made SVG), and the image to download |
+| `public/retrospetiva.js` | The year in review: its screens and the image to download |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |
 | `public/textos.js`, `textos-mais.js` | Every piece of text in the ten languages — shared by the dashboard and the Worker |
-| `src/demo.json` | Example library (real movies, made-up dates); regenerate it with `bun run demo` |
+| `src/demo.json` | Example library (real movies and series, made-up dates); regenerate it with `bun run demo` |
 | `ponte/` | A tiny Worker under the old name (`stremio-estatisticas`) that passes every request to the main one, so install links made before the custom domain (on `stremio-estatisticas.malhaviva.workers.dev`) keep working; publish it with `bun run deploy:ponte` |
 
 **Running your own copy** (needs [Bun](https://bun.sh) and a Cloudflare account):
