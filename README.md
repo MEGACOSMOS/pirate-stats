@@ -41,8 +41,9 @@ and how many are in only one. Clicking a movie opens it in the app you watched i
 - **The headline numbers** — movies and episodes watched, side by side, and the hours of each; how many series, what you
   watched this year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time
   and what you rewatched; with both apps, what's in both.
-- **Movies** — the one you watched most (if you watched any more than once), best and worst rated, the longest, the
-  shortest, the oldest.
+- **Key stats** — a row of movies and, below it, the same for series: the most watched (for movies, only if you watched any
+  more than once), the best and worst rated, the longest, the shortest and the oldest. The longest series is the one with
+  the most episodes.
 - **Most-watched series**, with the number of episodes you've watched of each.
 - **Over time** — by month (last two years) or by year.
 - **Genres, release decades, days of the week and times of day.**
@@ -56,9 +57,9 @@ and how many are in only one. Clicking a movie opens it in the app you watched i
   it, with or without your name on it. The link gives no access to your account (see [Privacy](#privacy)).
 
 The headline numbers and the charts mix movies (purple) and series (orange), and **each series counts as one title**
-however many episodes you've watched. **You choose what to see:** the menu at the top switches the whole page between
-movies, series and both, and the purple and orange dots on each tile and card do the same for that one alone. It always
-starts with both.
+however many episodes you've watched. Every poster has a dot of its colour in the corner. **You choose what to see:** the
+menu at the top switches the whole page between movies, series and both, and the purple and orange dots on each tile and
+card do the same for that one alone. It always starts with both.
 
 Every chart in the dashboard has hover tooltips (listing the titles), and **clicking any bar opens a page with everything in it** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
@@ -111,9 +112,9 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
   if you leave it there; no session keys, and not what you left halfway. Because nothing is stored, a link doesn't
   update itself and can't be revoked once sent: anyone who has it can open it.
-- **The details of each title** come from Cinemeta, Stremio's official catalogue, and the release years of movies from
-  Wikidata: your browser sends them the IMDb ids of the titles, and nothing else — not when you watched them, nor who you
-  are. As with any website, they see your IP address.
+- **The details of each title** come from Cinemeta, Stremio's official catalogue, and the release years of movies and the
+  countries of origin from Wikidata: your browser sends them the IMDb ids of the titles, and nothing else — not when you
+  watched them, nor who you are. As with any website, they see your IP address.
 - **Photos of directors and actors** come from Wikipedia: your browser asks it for the up to 16 names shown on the
   dashboard, and nothing else — not which movies you watched, nor who you are. As with any website, it sees your IP address.
 - No logs, and none of your history is stored on the server.
@@ -137,6 +138,9 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - **Release years**: for almost one movie in five, Cinemeta has the year of a later release (2004 for *City of God*, when
   it reached the United States). Pirate Stats compares it with the first release date on **Wikidata** and uses the
   earlier one; if Wikidata doesn't answer, Cinemeta's year stays.
+- **Countries**: Cinemeta lists every country that put money or work into a title (the United States and Japan for
+  *WALL·E*). Pirate Stats keeps the ones that **Wikidata** also gives as a country of origin; if the two have none in
+  common, or Wikidata doesn't answer, all of Cinemeta's stay.
 - **Titles from catalogues with ids other than IMDb's** (TMDB, for example) get their details only when the app recorded
   the IMDb id of what you played. Without it they still count, with just their name, and could count twice if you also
   watched them from another catalogue.
@@ -181,7 +185,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
 two apps, `scripts/testar-geral.mjs` for the statistics that mix movies and series, `scripts/testar-pessoas.mjs` for
-the photos and profiles, `scripts/testar-anos.mjs` for the release years, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, `scripts/testar-linguas.mjs` for every text in every language, and
+the photos and profiles, `scripts/testar-wikidata.mjs` for the release years and the countries of origin, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, `scripts/testar-linguas.mjs` for every text in every language, and
 `scripts/testar-extensao.mjs` (this one with Node) for the add-on, from end to end, against a make-believe Nuvio and Stremio.
 
 ## For developers
@@ -200,7 +204,7 @@ and its comments are in Portuguese.)
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
 | `public/pessoas.js` | The photos and profiles of directors and actors, from Wikipedia |
-| `public/anos.js` | The release years of movies, from Wikidata |
+| `public/wikidata.js` | The release years of movies and the countries of origin, from Wikidata |
 | `public/retrospetiva.js` | The year in review: its screens and the image to download |
 | `public/partilhar.js` | The **Share** link: packs the statistics into the address and reads them back |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library — shared by the dashboard and the Worker |

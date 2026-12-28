@@ -9,11 +9,12 @@ import { posterDe } from '/estatisticas.js';
 const FUNDO = '#121214';
 const APAGADO = '#3d3858';
 const DESTAQUE = '#8f84ea';
+const SERIE = '#e76624';
 const GRELHA = 'rgba(255,255,255,0.14)';
 const TINTA = '#f4f4f5';
 const TINTA_2 = '#a1a1aa';
 
-let ctx = null; // { textos(), esc, link(filme), tituloAbrir(filme) }
+let ctx = null; // { textos(), esc, link(filme), tituloAbrir(filme), bolinha(filme) }
 let janela;
 let palco;
 let barras;
@@ -211,9 +212,10 @@ function construirEcras(r) {
   return lista;
 }
 
-// O nome fica por baixo da capa: só se vê se a imagem não carregar.
-const capaGrande = (f) => `<span class="retro-capa-filme"><span>${esc(f.nome)}</span>${poster(f) ? `<img src="${esc(poster(f))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
-const capaPequena = (f) => `<span class="retro-capa-mini">${poster(f) ? `<img src="${esc(poster(f))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+// O nome fica por baixo da capa: só se vê se a imagem não carregar. Por cima, a bolinha de
+// filme ou de série, como no painel.
+const capaGrande = (f) => `<span class="retro-capa-filme"><span>${esc(f.nome)}</span>${poster(f) ? `<img src="${esc(poster(f))}" alt="" loading="lazy" onerror="this.remove()">` : ''}${ctx.bolinha(f)}</span>`;
+const capaPequena = (f) => `<span class="retro-capa-mini">${poster(f) ? `<img src="${esc(poster(f))}" alt="" loading="lazy" onerror="this.remove()">` : ''}${ctx.bolinha(f)}</span>`;
 
 // Até 6 capas numa fila, só para ilustrar.
 function filaDeCapas(lista, atraso) {
@@ -409,6 +411,10 @@ export async function desenharImagem(r) {
     g.fillRect(x, y, LC, HC);
     if (imagens[i]) g.drawImage(imagens[i], x, y, LC, HC);
     g.restore();
+    g.fillStyle = f.tipo === 'series' ? SERIE : DESTAQUE;
+    g.beginPath();
+    g.arc(x + LC - 31, y + 31, 15, 0, 2 * Math.PI);
+    g.fill();
     escrever(rotulo, x, y + HC + 44, 440, { tamanho: 26, cor: TINTA_2 });
     escrever(f.nome, x, y + HC + 88, 440, { peso: 800, tamanho: 38, minimo: 28 });
     escrever(detalhe, x, y + HC + 126, 440, { tamanho: 26, cor: TINTA_2 });

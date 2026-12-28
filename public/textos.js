@@ -95,12 +95,16 @@ const PAISES = {
   'Democratic Republic of Congo': 'CD', 'Democratic Republic of the Congo': 'CD', 'Trinidad and Tobago': 'TT',
   'Antigua and Barbuda': 'AG', 'Isle Of Man': 'IM', Swaziland: 'SZ', 'Syrian Arab Republic': 'SY',
   'Libyan Arab Jamahiriya': 'LY', 'Lao People\'s Democratic Republic': 'LA', Vatican: 'VA', 'The Bahamas': 'BS',
+  // Nesses, a lista do navegador tem primeiro um código antigo ("RH", da Rodésia, dá "Zimbabwe"):
+  Zimbabwe: 'ZW', Yemen: 'YE', Vanuatu: 'VU', 'Curaçao': 'CW',
+  // Os que já não existem (os nomes deles estão em PAISES_ANTIGOS):
+  'West Germany': 'DE', 'East Germany': 'DD', 'Soviet Union': 'SU', Yugoslavia: 'YU', Czechoslovakia: 'CS', 'Serbia and Montenegro': 'CS',
 };
 // Os nomes compridos destes ("Hong Kong, RAE da China") não cabem numa barra.
 const NOME_CURTO = ['HK', 'MO', 'PS'];
 // O código dos países que não estão em cima, pelo nome em inglês no navegador.
 let codigos = null;
-function codigoDoPais(nome) {
+export function codigoDoPais(nome) {
   if (PAISES[nome]) return PAISES[nome];
   if (!codigos) {
     codigos = new Map();
@@ -222,7 +226,7 @@ const T = {
     g_atores_sub: 'Entre os principais de cada título.',
     g_paises: 'Países',
     g_paises_sub: 'De onde vem cada título.',
-    g_destaques: 'Cinema',
+    g_destaques: 'Principais estatísticas',
     g_meio: 'Ficaram a meio',
     g_meio_sub: 'O que começaste e ainda não acabaste.',
     // O episódio onde se vai ("T2 E5") e quantos faltam.
@@ -236,6 +240,7 @@ const T = {
     tag_ambos: 'Filmes e séries',
     tag_filmes: 'Filmes',
     tag_series: 'Séries',
+    tag_filme: 'Filme',
     tag_serie: 'Série',
     pessoa_wiki: 'Ver na Wikipédia',
     pessoa_foto: 'Autor e licença da fotografia',
@@ -372,6 +377,12 @@ const T = {
     no_imdb: (x) => `★ ${x} no IMDb`,
     estreou: (a) => `estreou em ${a}`,
     visto_vezes: (v) => `visto ${v}`,
+    // As mesmas categorias, nas séries.
+    ds_revisto: 'A mais vista',
+    ds_longo: 'A mais longa',
+    ds_curto: 'A mais curta',
+    ds_antigo: 'A mais antiga',
+    ds_estreou: (a) => `estreou em ${a}`,
     abrir_stremio: 'Abrir no Stremio',
     continuar_stremio: 'Continuar no Stremio',
     pct_visto: (p) => `${p}% visto`,
@@ -493,7 +504,7 @@ const T = {
     g_atores_sub: 'Among the leads of each title.',
     g_paises: 'Countries',
     g_paises_sub: 'Where each title comes from.',
-    g_destaques: 'Movies',
+    g_destaques: 'Key stats',
     g_meio: 'Left halfway',
     g_meio_sub: 'What you started and haven’t finished yet.',
     // O episódio onde se vai ("S2 E5") e quantos faltam.
@@ -507,6 +518,7 @@ const T = {
     tag_ambos: 'Movies and series',
     tag_filmes: 'Movies',
     tag_series: 'Series',
+    tag_filme: 'Movie',
     tag_serie: 'Series',
     pessoa_wiki: 'View on Wikipedia',
     pessoa_foto: 'Photo author and licence',
@@ -642,6 +654,12 @@ const T = {
     no_imdb: (x) => `★ ${x} on IMDb`,
     estreou: (a) => `released in ${a}`,
     visto_vezes: (v) => `watched ${v}`,
+    // As mesmas categorias, nas séries.
+    ds_revisto: 'Most watched',
+    ds_longo: 'The longest',
+    ds_curto: 'The shortest',
+    ds_antigo: 'The oldest',
+    ds_estreou: (a) => `premiered in ${a}`,
     abrir_stremio: 'Open in Stremio',
     continuar_stremio: 'Continue in Stremio',
     pct_visto: (p) => `${p}% watched`,
@@ -762,7 +780,7 @@ const T = {
     g_atores_sub: 'Parmi les rôles principaux de chaque titre.',
     g_paises: 'Pays',
     g_paises_sub: 'D’où vient chaque titre.',
-    g_destaques: 'Cinéma',
+    g_destaques: 'Principales statistiques',
     g_meio: 'Restés à mi-chemin',
     g_meio_sub: 'Ce que tu as commencé sans le finir.',
     // O episódio onde se vai ("S2 E5") e quantos faltam.
@@ -776,6 +794,7 @@ const T = {
     tag_ambos: 'Films et séries',
     tag_filmes: 'Films',
     tag_series: 'Séries',
+    tag_filme: 'Film',
     tag_serie: 'Série',
     pessoa_wiki: 'Voir sur Wikipédia',
     pessoa_foto: 'Auteur et licence de la photo',
@@ -911,6 +930,12 @@ const T = {
     no_imdb: (x) => `★ ${x} sur IMDb`,
     estreou: (a) => `sorti en ${a}`,
     visto_vezes: (v) => `vu ${v}`,
+    // As mesmas categorias, nas séries.
+    ds_revisto: 'La plus vue',
+    ds_longo: 'La plus longue',
+    ds_curto: 'La plus courte',
+    ds_antigo: 'La plus ancienne',
+    ds_estreou: (a) => `lancée en ${a}`,
     abrir_stremio: 'Ouvrir dans Stremio',
     continuar_stremio: 'Reprendre dans Stremio',
     pct_visto: (p) => `${p} % vu`,
@@ -1031,7 +1056,7 @@ const T = {
     g_atores_sub: 'Entre los protagonistas de cada título.',
     g_paises: 'Países',
     g_paises_sub: 'De dónde viene cada título.',
-    g_destaques: 'Cine',
+    g_destaques: 'Estadísticas principales',
     g_meio: 'A medias',
     g_meio_sub: 'Lo que empezaste y aún no has terminado.',
     // O episódio onde se vai ("T2 E5") e quantos faltam.
@@ -1045,6 +1070,7 @@ const T = {
     tag_ambos: 'Películas y series',
     tag_filmes: 'Películas',
     tag_series: 'Series',
+    tag_filme: 'Película',
     tag_serie: 'Serie',
     pessoa_wiki: 'Ver en Wikipedia',
     pessoa_foto: 'Autor y licencia de la foto',
@@ -1180,6 +1206,12 @@ const T = {
     no_imdb: (x) => `★ ${x} en IMDb`,
     estreou: (a) => `estrenada en ${a}`,
     visto_vezes: (v) => `vista ${v}`,
+    // As mesmas categorias, nas séries.
+    ds_revisto: 'La más vista',
+    ds_longo: 'La más larga',
+    ds_curto: 'La más corta',
+    ds_antigo: 'La más antigua',
+    ds_estreou: (a) => `estrenada en ${a}`,
     abrir_stremio: 'Abrir en Stremio',
     continuar_stremio: 'Seguir en Stremio',
     pct_visto: (p) => `${p} % vista`,
@@ -1300,7 +1332,7 @@ const T = {
     g_atores_sub: 'Tra i protagonisti di ogni titolo.',
     g_paises: 'Paesi',
     g_paises_sub: 'Da dove viene ogni titolo.',
-    g_destaques: 'Cinema',
+    g_destaques: 'Statistiche principali',
     g_meio: 'Lasciati a metà',
     g_meio_sub: 'Quello che hai iniziato e non hai ancora finito.',
     // O episódio onde se vai ("S2 E5") e quantos faltam.
@@ -1314,6 +1346,7 @@ const T = {
     tag_ambos: 'Film e serie',
     tag_filmes: 'Film',
     tag_series: 'Serie',
+    tag_filme: 'Film',
     tag_serie: 'Serie',
     pessoa_wiki: 'Vedi su Wikipedia',
     pessoa_foto: 'Autore e licenza della foto',
@@ -1449,6 +1482,12 @@ const T = {
     no_imdb: (x) => `★ ${x} su IMDb`,
     estreou: (a) => `uscito nel ${a}`,
     visto_vezes: (v) => `visto ${v}`,
+    // As mesmas categorias, nas séries.
+    ds_revisto: 'La più vista',
+    ds_longo: 'La più lunga',
+    ds_curto: 'La più corta',
+    ds_antigo: 'La più vecchia',
+    ds_estreou: (a) => `uscita nel ${a}`,
     abrir_stremio: 'Apri in Stremio',
     continuar_stremio: 'Continua in Stremio',
     pct_visto: (p) => `${p}% visto`,

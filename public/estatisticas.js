@@ -2,6 +2,8 @@
 // navegador) como pela extensão que corre no Cloudflare (src/worker.js), por
 // isso não pode depender de nada que só exista num dos lados.
 
+import { codigoDoPais } from './textos.js';
+
 const DIAS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const posterDe = (id) => `https://images.metahub.space/poster/medium/${id}/img`;
@@ -430,6 +432,9 @@ const episodioEm = (temporadas, lugar) => {
   return null;
 };
 
+// Quantos episódios já estrearam (metas[id].e, os dias em que cada um estreou).
+const estreadosDe = (m, agora) => (m.e || []).filter((dia) => dia * DIA <= agora).length;
+
 // As que têm mesmo episódios por ver: o que o Cinemeta sabe de cada uma (metas[id].s, os
 // episódios de cada temporada, e metas[id].e, os dias em que estrearam) diz qual é o
 // seguinte e quantos faltam, a contar com ele. Uma série já vista até ao fim que se está a
@@ -441,7 +446,7 @@ export function seriesAMeio(emCurso, metas = {}, agora = Date.now()) {
     const m = metas[serie.id] || {};
     if (m.n && serie.nome === serie.id) serie.nome = m.n;
     const temporadas = m.s || [];
-    const estreados = (m.e || []).filter((dia) => dia * DIA <= agora).length;
+    const estreados = estreadosDe(m, agora);
     const [aqui, ate] = [lugarDe(temporadas, atual), lugarDe(temporadas, ultimo)];
     if (estreados && (atual ? aqui : ate)) {
       if (ate >= estreados) continue;
@@ -464,15 +469,19 @@ export function episodiosEm(serie, ano, fuso = 'UTC') {
   return Math.max(0, ...serie.leituras.map((l) => (l.datas ? l.datas.filter(doAno).length : doAno(l.quando) ? l.episodios : 0)));
 }
 
-// Junta a cada série o que o Cinemeta sabe dela e soma tudo.
-export function resumoSeries(series, metas = {}) {
+// Junta a cada série o que o Cinemeta sabe dela e soma tudo. A mais longa é a que tem mais
+// episódios (aoTodo: os que já estrearam, vistos ou não), e não a de episódios mais compridos.
+export function resumoSeries(series, metas = {}, agora = Date.now()) {
   for (const s of series) {
     const m = metas[s.id] || {};
     comDetalhes(s, m);
     s.minutos = m.m || Math.round(s.duracao / 60000) || 0; // de cada episódio
+    const estreados = estreadosDe(m, agora);
+    s.aoTodo = estreados && Math.max(estreados, s.episodios);
     if (m.n && s.nome === s.id) s.nome = m.n;
   }
   return {
+    ...extremos(series, (s) => s.aoTodo),
     total: series.length,
     episodios: series.reduce((n, s) => n + s.episodios, 0),
     minutos: series.reduce((n, s) => n + s.episodios * s.minutos * (s.vezes || 1), 0),
@@ -614,12 +623,21 @@ export function resumirMeta(meta) {
 
 // O ano de estreia. O Cinemeta dá muitas vezes o ano em que o filme chegou aos Estados
 // Unidos ("City of God", 2004): vale o mais antigo entre esse e o da primeira
-// apresentação, na Wikidata (metas[id].w, de anos.js).
+// apresentação, na Wikidata (metas[id].w, de wikidata.js).
 const anoDe = (m) => (m.w && !(m.a < m.w) ? m.w : m.a);
 
-// Junta a um filme ou a uma série o que o Cinemeta sabe dele.
+// Os países de origem. O Cinemeta dá todos os que puseram dinheiro ou trabalho num título
+// ("WALL·E", Estados Unidos e Japão): ficam os que a Wikidata também dá (metas[id].o, os
+// códigos deles). Sem nenhum em comum, ou se ela não o conhecer, ficam todos.
+function paisesDe({ p = [], o = [] }) {
+  const origem = p.length > 1 ? p.filter((x) => o.includes(codigoDoPais(x))) : p;
+  return origem.length ? origem : p;
+}
+export const anoEPaises = (m = {}) => ({ ano: anoDe(m), paises: paisesDe(m) });
+
+// Junta a um filme ou a uma série o que se sabe dele.
 const comDetalhes = (x, m) => Object.assign(x, {
-  ano: anoDe(m), nota: m.r, generos: m.g || [], realizadores: m.d || [], elenco: m.c || [], paises: m.p || [],
+  ...anoEPaises(m), nota: m.r, generos: m.g || [], realizadores: m.d || [], elenco: m.c || [],
 });
 
 // Géneros, décadas, realizadores, atores e países dos títulos (já com os detalhes),
@@ -648,6 +666,21 @@ function porCategoria(titulos) {
   };
 }
 
+// O melhor e o pior (pela nota), o mais longo, o mais curto e o mais antigo de uma lista de
+// filmes ou de séries, já com os detalhes. Com o mesmo tamanho, desempatam os minutos.
+function extremos(titulos, tamanho) {
+  const porNota = titulos.filter((x) => x.nota).sort((a, b) => b.nota - a.nota || a.nome.localeCompare(b.nome, 'pt'));
+  const porTamanho = titulos.filter(tamanho).sort((a, b) => tamanho(b) - tamanho(a) || b.minutos - a.minutos);
+  const porAno = titulos.filter((x) => x.ano).sort((a, b) => a.ano - b.ano);
+  return {
+    melhor: porNota[0] || null,
+    pior: porNota[porNota.length - 1] || null,
+    maisLongo: porTamanho[0] || null,
+    maisCurto: porTamanho[porTamanho.length - 1] || null,
+    maisAntigo: porAno[0] || null,
+  };
+}
+
 // As estatísticas gerais: filmes e séries juntos. Cada série conta como um título,
 // por muitos episódios que se tenham visto, na data em que foi vista pela última
 // vez. `vistos` tem de vir de resumoCompleto e `series` de resumoSeries.
@@ -660,34 +693,19 @@ export function resumoGeral(vistos, series, opcoes) {
 // `metas` é { id: resumirMeta(...) } para os filmes que o Cinemeta conhece.
 export function resumoCompleto(vistos, metas, opcoes) {
   const base = resumoBase(vistos, opcoes);
-  const comNota = [];
-  const comDuracao = [];
-  const comAno = [];
   let minutosVistos = 0;
-  let semDuracao = 0;
   for (const f of vistos) {
     const m = metas[f.id] || {};
     comDetalhes(f, m);
     f.minutos = m.m || Math.round(f.duracao / 60000) || 0;
     if (m.n && /^tt\d+$/.test(f.nome)) f.nome = m.n;
-    if (f.ano) comAno.push(f);
-    if (f.nota) comNota.push(f);
-    if (f.minutos) { comDuracao.push(f); minutosVistos += f.minutos * f.vezes; } else semDuracao += 1;
+    minutosVistos += f.minutos * f.vezes;
   }
-  const porNota = [...comNota].sort((a, b) => b.nota - a.nota || a.nome.localeCompare(b.nome, 'pt'));
-  const porDuracao = [...comDuracao].sort((a, b) => b.minutos - a.minutos);
-  const porAno = [...comAno].sort((a, b) => a.ano - b.ano);
   return {
     ...base,
     ...porCategoria(vistos),
-    melhores: porNota.slice(0, 5),
-    piores: porNota.slice(-5).reverse(),
-    maisLongo: porDuracao[0] || null,
-    maisCurto: porDuracao[porDuracao.length - 1] || null,
-    maisAntigo: porAno[0] || null,
-    maisNovo: porAno[porAno.length - 1] || null,
+    ...extremos(vistos, (f) => f.minutos),
     minutosVistos,
-    semDuracao,
   };
 }
 

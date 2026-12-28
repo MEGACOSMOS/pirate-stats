@@ -1,7 +1,7 @@
 // Confirma que todas as línguas têm todos os textos (bun scripts/testar-linguas.mjs):
 // as mesmas chaves que o português, listas com o tamanho certo, e frases que
 // não saem com "undefined" nem "NaN". As frases para o Nuvio só falam dele.
-import { textos, textosDoNuvio, comNome, LINGUAS, linguaDe } from '../public/textos.js';
+import { textos, textosDoNuvio, comNome, LINGUAS, linguaDe, codigoDoPais } from '../public/textos.js';
 import { DE_OUTRO } from '../public/textos-partilha.js';
 
 const base = textos('pt');
@@ -81,6 +81,11 @@ for (const l of Object.keys(LINGUAS)) {
   if (!t.entrada_texto.includes('Nuvio')) falha(l, 'a entrada não diz que a extensão também é do Nuvio');
 }
 if (comNome('ze Stremio', 'Nuvio') !== 'z Nuvio' || comNome('ze Stremio', 'Stremio / Nuvio') !== 'ze Stremio / Nuvio') falha('pl', '"ze Stremio" e "z Nuvio"');
+
+// O código de cada país, para comparar com os da Wikidata: o de hoje, mesmo que o nome tenha um antigo.
+for (const [nome, esperado] of [['Germany', 'DE'], ['UK', 'GB'], ['Zimbabwe', 'ZW'], ['Yemen', 'YE'], ['Vanuatu', 'VU'], ['Kenya', 'KE'], ['West Germany', 'DE'], ['Czechoslovakia', 'CS'], ['Atlântida', undefined]]) {
+  if (codigoDoPais(nome) !== esperado) falha(nome, `codigoDoPais deu ${codigoDoPais(nome)}, devia dar ${esperado}`);
+}
 
 // Reconhecer a língua do navegador.
 for (const [etiqueta, esperado] of [['pt-BR', 'br'], ['pt-PT', 'pt'], ['pt', 'pt'], ['de-AT', 'de'], ['nl-BE', 'nl'], ['pl', 'pl'], ['tr-TR', 'tr'], ['ru-RU', 'pt']]) {

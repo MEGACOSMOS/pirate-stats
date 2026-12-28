@@ -1,8 +1,8 @@
 // O painel: entrar na conta do Stremio ou do Nuvio, ler a biblioteca, ir
 // buscar os detalhes de cada filme e série ao Cinemeta e desenhar as estatísticas.
 
-import { lerBiblioteca, lerSeries, lerSeriesComDatas, lerEmCurso, seriesAMeio, juntarContas, acertarVezes, acertarEpisodios, resumoCompleto, resumoSeries, resumoGeral, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
-import { anosDeEstreia } from '/anos.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, lerEmCurso, seriesAMeio, juntarContas, acertarVezes, acertarEpisodios, resumoCompleto, resumoSeries, resumoGeral, maisRecente, maisAntigo, resumirMeta, anoEPaises, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
+import { daWikidata } from '/wikidata.js';
 import { prepararRetrospetiva, abrirRetrospetiva } from '/retrospetiva.js';
 import { procurarPessoas, perfilDaPessoa, chavePessoa } from '/pessoas.js';
 import { textos, textosDoNuvio, comNome, linguaDe, LINGUAS } from '/textos.js';
@@ -575,7 +575,7 @@ async function terminarNuvio(s) {
 
 // ——— Cinemeta: géneros, realizadores, notas… ———
 
-// { id: { …resumirMeta, w: o ano da Wikidata (nos filmes), t: o dia em que se leu } }.
+// { id: { …resumirMeta, t: o dia em que se leu, e da Wikidata w: o ano (nos filmes) e o: os países } }.
 // Fica neste navegador, para não se pedir tudo outra vez em cada visita.
 let metasGuardadas = null;
 const asMetas = () => (metasGuardadas ??= guardado.ler(CHAVE_METAS) || {});
@@ -596,8 +596,10 @@ async function buscarMetas(fila, tipos, aoLer = () => {}) {
         const r = await fetch(`${CINEMETA}${tipos.get(id)}/${id}.json`);
         if (r.ok || r.status === 404) {
           const nova = r.ok ? resumirMeta((await r.json()).meta) : {};
-          // Um título que deixou de vir não apaga o que já se sabia dele.
-          metas[id] = { ...(nova.n ? nova : metas[id]), w: metas[id]?.w, t: hoje() };
+          // Um título que deixou de vir não apaga o que já se sabia dele. O que a Wikidata não
+          // sabia (0 e sem países) volta a perguntar-se.
+          const { w, o } = metas[id] || {};
+          metas[id] = { ...(nova.n ? nova : metas[id]), w: w || undefined, o: o?.length ? o : undefined, t: hoje() };
           if (tipos.get(id) === 'series') metas[id].s ??= []; // já se sabe que não tem temporadas
         }
       } catch { /* fica para a próxima visita */ }
@@ -607,9 +609,15 @@ async function buscarMetas(fila, tipos, aoLer = () => {}) {
   await Promise.all(Array.from({ length: Math.min(12, fila.length) }, trabalhador));
 }
 
-const semAno = (tipos) => [...tipos].filter(([id, tipo]) => tipo === 'movie' && asMetas()[id]?.w === undefined).map(([id]) => id);
-function guardarAnos(anos) {
-  for (const [id, ano] of Object.entries(anos)) if (asMetas()[id]) asMetas()[id].w = ano;
+// O ano só serve nos filmes: o das séries, no Cinemeta, é o da primeira temporada.
+const porConfirmar = (tipos) => [...tipos].filter(([id, tipo]) => {
+  const m = asMetas()[id];
+  return !m?.o || (tipo === 'movie' && m.w === undefined);
+}).map(([id]) => id);
+function guardarConfirmados(lidos, tipos) {
+  for (const [id, { ano, paises }] of Object.entries(lidos)) {
+    if (asMetas()[id]) Object.assign(asMetas()[id], { o: paises }, tipos.get(id) === 'movie' && { w: ano });
+  }
 }
 
 async function detalhes(titulos) {
@@ -622,13 +630,13 @@ async function detalhes(titulos) {
   const series = fila.filter((id) => tipos.get(id) === 'series').length;
   let feitos = 0;
   progresso(0.05, t.a_juntar(eTambem(total - series && t.filmes(total - series), series && t.series(series))), t.x_de_y(0, t.numero(total)));
-  const anos = anosDeEstreia(semAno(tipos));
+  const confirmados = daWikidata(porConfirmar(tipos));
   await buscarMetas(fila, tipos, () => {
     feitos += 1;
     progresso(0.05 + 0.93 * (feitos / total), null, t.x_de_y(t.numero(feitos), t.numero(total)));
     if (feitos % 100 === 0) guardado.escrever(CHAVE_METAS, metas);
   });
-  guardarAnos(await anos);
+  guardarConfirmados(await confirmados, tipos);
   guardado.escrever(CHAVE_METAS, metas);
   return metas;
 }
@@ -637,15 +645,16 @@ async function renovarDetalhes({ vistos, porAcabar, series, emCurso = [] }) {
   const metas = asMetas();
   const tipos = tiposDe([...vistos, ...porAcabar, ...series, ...emCurso]);
   const velhos = [...tipos.keys()].filter((id) => metas[id] && !(metas[id].t > hoje() - VALIDADE)).sort((a, b) => (metas[a].t || 0) - (metas[b].t || 0));
-  const faltaAno = semAno(tipos);
-  if (!velhos.length && !faltaAno.length) return;
-  const anos = anosDeEstreia(faltaAno).then((lidos) => {
-    guardarAnos(lidos);
+  const faltam = porConfirmar(tipos);
+  if (!velhos.length && !faltam.length) return;
+  const confirmados = daWikidata(faltam).then((lidos) => {
+    const oQueSeVe = () => JSON.stringify(Object.keys(lidos).map((id) => anoEPaises(metas[id])));
+    const antes = oQueSeVe();
+    guardarConfirmados(lidos, tipos);
     // Os que não chegaram a tempo do primeiro desenho acertam-se já.
-    const mudou = Object.entries(lidos).some(([id, ano]) => ano && !(metas[id]?.a <= ano));
-    if (mudou && ultimoLido?.vistos === vistos && !$('#vista-painel').hidden && !document.querySelector('dialog[open], .menu-tipo:not([hidden])')) contar();
+    if (oQueSeVe() !== antes && ultimoLido?.vistos === vistos && !$('#vista-painel').hidden && !document.querySelector('dialog[open], .menu-tipo:not([hidden])')) contar();
   });
-  await Promise.all([buscarMetas(velhos.slice(0, MAX_RENOVAR), tipos), anos]);
+  await Promise.all([buscarMetas(velhos.slice(0, MAX_RENOVAR), tipos), confirmados]);
   guardado.escrever(CHAVE_METAS, metas);
 }
 
@@ -680,7 +689,7 @@ function contar() {
     vistos,
     porAcabar: [...porAcabar, ...seriesAMeio(emCurso, ultimasMetas, agoraMs())].sort(maisRecente),
     r: resumoCompleto(vistos, ultimasMetas, { fuso: FUSO, agora: agoraMs() }),
-    rs: resumoSeries(series, ultimasMetas),
+    rs: resumoSeries(series, ultimasMetas, agoraMs()),
     vistas: {},
   };
   desenhar();
@@ -959,9 +968,9 @@ function vista(tipo) {
   });
 }
 
-// As bolinhas de um elemento: só as dos tipos que há nele.
-const bolinhas = (ha, tipo) => ['filmes', 'series'].filter((x) => ha[x] || ha.ambos)
-  .map((x) => `<i class="ponto de-${x}${tipo === 'ambos' || tipo === x ? '' : ' fora'}"></i>`).join('');
+// As bolinhas de um elemento, juntas como no logótipo: só as dos tipos que há nele.
+const bolinhas = (ha, tipo) => `<span class="bolinhas">${['filmes', 'series'].filter((x) => ha[x] || ha.ambos)
+  .map((x) => `<i class="ponto de-${x}${tipo === 'ambos' || tipo === x ? '' : ' fora'}"></i>`).join('')}</span>`;
 
 // O menu que abre no filtro do cabeçalho (o elemento "tudo") ou nas bolinhas de um elemento.
 const menuTipo = $('#menu-tipo');
@@ -1190,7 +1199,7 @@ function quadrado(id) {
 // dizem-no; os que têm `esconder` não aparecem.
 const comData = (f) => f.quando;
 const CARTOES = {
-  cinema: { esconder: true, ha: () => haEm(numeros.vistos), desenhar: desenharCinema },
+  destaques: { esconder: true, ha: () => haEm(todos()), desenhar: desenharDestaques },
   series: { esconder: true, ha: () => haEm(numeros.rs.lista), desenhar: desenharSeries },
   tempo: { ha: () => haEm(todos(), comData), desenhar: desenharTempo },
   generos: { ha: () => haEm(todos(), (f) => f.generos.length), desenhar: desenharGeneros },
@@ -1294,22 +1303,36 @@ function desenharPaises({ rg, por }) {
   linhas($('#g-paises'), rg.paises.slice(0, 12).map(([p]) => ({ nome: t.pais(p), titulos: por.paises.get(p) })), t.g_paises);
 }
 
-// Cinema: só filmes. O mais visto só existe se algum foi visto mais do que uma vez.
-function desenharCinema() {
-  const { r } = numeros;
-  const maisRevisto = r.maisRevistos[0];
-  const destaques = [
-    maisRevisto && [t.d_revisto, maisRevisto, t.visto_vezes(t.vezes(maisRevisto.vezes))],
-    r.melhores[0] && [t.d_melhor, r.melhores[0], t.no_imdb(t.decimal(r.melhores[0].nota))],
-    r.piores[0] && r.piores[0] !== r.melhores[0] && [t.d_pior, r.piores[0], t.no_imdb(t.decimal(r.piores[0].nota))],
-    r.maisLongo && [t.d_longo, r.maisLongo, duracao(r.maisLongo.minutos)],
-    r.maisCurto && r.maisCurto !== r.maisLongo && [t.d_curto, r.maisCurto, duracao(r.maisCurto.minutos)],
-    r.maisAntigo && [t.d_antigo, r.maisAntigo, t.estreou(r.maisAntigo.ano)],
-  ].filter(Boolean);
-  $('#destaques').innerHTML = destaques.map(([etiqueta, f, det]) => `<a class="destaque" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
-      <span class="etiqueta">${esc(etiqueta)}</span>${capa(f)}
-      <span class="titulo">${esc(f.nome)}</span><span class="det">${esc(det)}</span></a>`).join('')
-    || semDados();
+// As principais estatísticas: uma linha de filmes e, por baixo, as mesmas categorias das séries.
+// O filme mais visto só existe se algum foi visto mais do que uma vez; nas séries, contam os
+// episódios vistos e, na mais longa e na mais curta, todos os que já estrearam.
+const DESTAQUES = {
+  filmes: () => ({
+    ...numeros.r, maisVisto: numeros.r.maisRevistos[0], nomes: [t.d_revisto, t.d_longo, t.d_curto, t.d_antigo],
+    visto: (f) => t.visto_vezes(t.vezes(f.vezes)), tamanho: (f) => duracao(f.minutos), estreou: (f) => t.estreou(f.ano),
+  }),
+  series: () => ({
+    ...numeros.rs, maisVisto: numeros.rs.lista[0], nomes: [t.ds_revisto, t.ds_longo, t.ds_curto, t.ds_antigo],
+    visto: (s) => t.episodios(s.episodios), tamanho: (s) => t.episodios(s.aoTodo), estreou: (s) => t.ds_estreou(s.ano),
+  }),
+};
+function linhaDeDestaques(tipo) {
+  const { maisVisto, melhor, pior, maisLongo, maisCurto, maisAntigo, nomes: [mais, longo, curto, antigo], visto, tamanho, estreou } = DESTAQUES[tipo]();
+  const noImdb = (f) => t.no_imdb(t.decimal(f.nota));
+  const linha = [
+    [mais, maisVisto, visto],
+    [t.d_melhor, melhor, noImdb],
+    [t.d_pior, pior !== melhor && pior, noImdb],
+    [longo, maisLongo, tamanho],
+    [curto, maisCurto !== maisLongo && maisCurto, tamanho],
+    [antigo, maisAntigo, estreou],
+  ].filter(([, f]) => f);
+  return linha.length ? `<div class="destaques de-${tipo}">${linha.map(([etiqueta, f, detalhe]) => `<a class="destaque" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
+      <span class="etiqueta">${esc(etiqueta)}</span><span class="resto">${capa(f)}
+      <span class="titulo">${esc(f.nome)}</span><span class="det">${esc(detalhe(f))}</span></span></a>`).join('')}</div>` : '';
+}
+function desenharDestaques({ tipo }) {
+  $('#destaques').innerHTML = Object.keys(DESTAQUES).filter((x) => tipo === 'ambos' || tipo === x).map(linhaDeDestaques).join('') || semDados();
 }
 
 // As séries, da que tem mais episódios vistos para a que tem menos.
@@ -1342,7 +1365,7 @@ function desenharMeio({ tipo }) {
     const barra = f.progresso > 0
       ? `<span class="meio ${eSerie(f) ? 'de-series' : 'de-filmes'}" aria-hidden="true"><i style="width:${f.progresso * 100}%"></i></span>` : '';
     return `<a class="filme" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'continuar_stremio'))}">
-      ${capa(f, seloDeSerie(f) + barra)}
+      ${capa(f, barra)}
       <span class="titulo">${esc(f.nome)}</span><span class="det">${ondeVai(f).map(esc).join('<br>')}</span></a>`;
   }).join('');
   $('#ver-mais-meio').hidden = titulos.length <= meioMostrados;
@@ -1384,14 +1407,18 @@ const linkFilme = (f) => {
 // "Abrir no Stremio" ou "Abrir no Nuvio", conforme a aplicação do filme.
 const textoDaApp = (f, chave) => textosDe(appDe(f))[chave];
 
-prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio') });
+prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio'), bolinha: (f) => bolinhaDe(f) });
 $('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta(), notaSeries: origem() !== 'nuvio' }); });
 
-const seloDeSerie = (f) => (eSerie(f) ? `<span class="selo de-serie">${esc(t.tag_serie)}</span>` : '');
+// Em cada cartaz, a bolinha do que ele é: roxa num filme, laranja numa série.
+function bolinhaDe(f) {
+  const nome = esc(eSerie(f) ? t.tag_serie : t.tag_filme);
+  return `<i class="ponto no-cartaz ${eSerie(f) ? 'de-series' : 'de-filmes'}" role="img" aria-label="${nome}" title="${nome}"></i>`;
+}
 function capa(f, extra = '') {
   return `<span class="capa"><span class="sem-capa">${esc(f.nome)}</span>${
     f.poster ? `<img loading="lazy" src="${esc(f.poster)}" alt="">` : ''}${
-    f.vezes > 1 ? `<span class="selo">${f.vezes}×</span>` : ''}${extra}</span>`;
+    f.vezes > 1 ? `<span class="selo">${f.vezes}×</span>` : ''}${bolinhaDe(f)}${extra}</span>`;
 }
 // "2013 · ★ 9,0 · 13 set 2026": se não couber numa linha, só muda de linha depois de um ponto.
 const emLinha = (dados) => dados.filter(Boolean).map((x) => esc(x).replace(/ /g, '\u00a0')).join('\u00a0· ');
@@ -1432,7 +1459,7 @@ function cartaoFilme(f) {
   const p = f.quando ? partes(f.quando, FUSO) : null;
   const quando = p ? `${p.dia} ${t.mesesCurtos[p.mes - 1]} ${p.ano}` : t.sem_data;
   return `<a class="filme" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
-      ${capa(f, seloDeSerie(f))}<span class="titulo">${esc(f.nome)}</span>
+      ${capa(f)}<span class="titulo">${esc(f.nome)}</span>
       <span class="det">${emLinha([eSerie(f) && t.episodios(f.episodios), f.ano, f.nota && `★ ${t.decimal(f.nota)}`, quando])}</span></a>`;
 }
 

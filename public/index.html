@@ -14,7 +14,7 @@
 <body>
   <!-- Os textos em português são os de partida; painel.js troca-os pela língua escolhida (data-t). -->
   <header class="topo">
-    <div class="marca"><img src="/logo.svg" alt="" width="32" height="32"><span data-t="titulo">Pirate Stats</span></div>
+    <div class="marca"><img src="/logo.svg" alt="" width="46" height="26"><span data-t="titulo">Pirate Stats</span></div>
     <!-- Filmes, séries ou os dois, na página toda; em cada elemento, escolhe-se nas bolinhas dele. O menu é o mesmo (#menu-tipo). -->
     <button type="button" class="tag" id="filtro-tipo" data-elemento="tudo" aria-haspopup="menu" aria-expanded="false" hidden></button>
     <select id="lingua" class="lingua" data-t-aria="lingua_rotulo" aria-label="Língua"></select>
@@ -140,8 +140,8 @@
 
       <div class="grelha">
         <article class="cartao">
-          <div class="cabeca"><div><h2 data-t="g_destaques">Cinema</h2><span class="tag" id="tag-cinema"></span></div></div>
-          <div class="destaques" id="destaques"></div>
+          <div class="cabeca"><div><h2 data-t="g_destaques">Principais estatísticas</h2><button type="button" class="tag" id="tag-destaques" data-elemento="destaques" aria-haspopup="menu" aria-expanded="false"></button></div></div>
+          <div id="destaques"></div>
         </article>
 
         <article class="cartao" id="cartao-series" hidden>
@@ -233,7 +233,7 @@
 
   <!-- O convite para instalar a extensão: aparece ao fim de 2 minutos no painel, uma vez em cada navegador. -->
   <div class="convite" id="convite" role="dialog" aria-labelledby="convite-titulo" aria-describedby="convite-texto" hidden>
-    <img src="/logo.svg" alt="" width="44" height="44">
+    <img src="/logo.svg" alt="" width="60" height="34">
     <div>
       <h2 id="convite-titulo" data-t="convite_titulo">Vê estes números dentro do Stremio</h2>
       <p id="convite-texto" data-t="convite_texto">Com a extensão, as tuas estatísticas e os filmes que já viste aparecem na página inicial do Stremio.</p>
@@ -249,9 +249,9 @@
 
   <!-- Abre no filtro do cabeçalho, para a página toda, ou nas bolinhas de um elemento, só para ele. -->
   <div class="menu-tipo" id="menu-tipo" role="menu" data-t-aria="escolher_tipo" aria-label="Escolher filmes, séries ou os dois" hidden>
-    <button type="button" role="menuitemradio" data-tipo="filmes" aria-checked="false"><i class="ponto de-filmes"></i><span data-t="tag_filmes">Filmes</span></button>
-    <button type="button" role="menuitemradio" data-tipo="series" aria-checked="false"><i class="ponto de-series"></i><span data-t="tag_series">Séries</span></button>
-    <button type="button" role="menuitemradio" data-tipo="ambos" aria-checked="true"><i class="ponto de-filmes"></i><i class="ponto de-series"></i><span data-t="tag_ambos">Filmes e séries</span></button>
+    <button type="button" role="menuitemradio" data-tipo="filmes" aria-checked="false"><span class="bolinhas"><i class="ponto de-filmes"></i></span><span data-t="tag_filmes">Filmes</span></button>
+    <button type="button" role="menuitemradio" data-tipo="series" aria-checked="false"><span class="bolinhas"><i class="ponto de-series"></i></span><span data-t="tag_series">Séries</span></button>
+    <button type="button" role="menuitemradio" data-tipo="ambos" aria-checked="true"><span class="bolinhas"><i class="ponto de-filmes"></i><i class="ponto de-series"></i></span><span data-t="tag_ambos">Filmes e séries</span></button>
   </div>
 
   <!-- Todos os filmes e séries de uma barra de um gráfico, ou de uma pessoa (com a cara e o perfil dela) -->

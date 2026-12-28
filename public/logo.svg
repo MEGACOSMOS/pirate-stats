@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <!-- Os dois círculos das estatísticas, o roxo dos filmes e o laranja das séries, são os olhos de um pirata: o
-       das séries é a pala, com as duas pontas da tira, por cima e pelo lado. O logo.png é este desenho. -->
-  <defs><clipPath id="cara"><rect width="256" height="256" rx="56"/></clipPath></defs>
-  <g clip-path="url(#cara)">
-    <rect width="256" height="256" fill="#17142a"/>
-    <path d="M20-20 188 138 270 120" fill="none" stroke="#e76624" stroke-width="19"/>
-    <circle cx="68" cy="138" r="54" fill="#9085e9"/>
-    <circle cx="188" cy="138" r="54" fill="#e76624"/>
+       das séries é a pala, com as duas pontas da tira, por cima e pelo lado. Sem as tiras, são as bolinhas da
+       página (.bolinhas, em estilo.css), que têm as mesmas cores em cada tema. O logo.png é este desenho, com as
+       cores do tema escuro, que é o das aplicações. -->
+  <style>@media (prefers-color-scheme: light) { .filmes { fill: #4a3aa7 } }</style>
+  <circle class="filmes" cx="57" cy="141" r="57" fill="#9085e9"/>
+  <g fill="#e76624">
+    <circle cx="184" cy="141" r="57"/>
+    <path d="M66 58H98L200 141H168ZM256 116V136L184 151V131Z"/>
   </g>
 </svg>

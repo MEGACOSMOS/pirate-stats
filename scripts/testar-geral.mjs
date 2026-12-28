@@ -1,7 +1,8 @@
 // As estatísticas gerais, com filmes e séries juntos (bun scripts/testar-geral.mjs):
 // cada série conta como um título, na data em que foi vista pela última vez. E o
-// que se aproveita dos detalhes do Cinemeta, que vêm com nomes de várias origens.
-import { resumoCompleto, resumoSeries, resumoGeral, resumirMeta, minutos } from '../public/estatisticas.js';
+// que se aproveita dos detalhes do Cinemeta, que vêm com nomes de várias origens, e
+// da Wikidata, que confirma os anos e os países.
+import { resumoCompleto, resumoSeries, resumoGeral, resumirMeta, anoEPaises, minutos } from '../public/estatisticas.js';
 
 let falhas = 0;
 function verifica(nome, obtido, esperado) {
@@ -76,6 +77,35 @@ verifica('sem detalhes', [resumirMeta(null), resumirMeta({}).m], [{}, undefined]
 const cinco = ['a', 'b', 'c', 'd', 'e'].map((id) => filme(id, null));
 const antigo = resumoCompleto(cinco, { a: { a: 2004, w: 2002 }, b: { a: 1994, w: 1995 }, c: { a: 2001, w: 0 }, d: { w: 1955 }, e: { a: 1980 } }, opcoes).maisAntigo;
 verifica('o ano de estreia', [cinco.map((f) => f.ano), antigo.id], [[2002, 1994, 2001, 1955, 1980], 'd']);
+
+// Os países: dos vários do Cinemeta (p), ficam os que a Wikidata também dá (o, os códigos).
+const paises = (p, o) => anoEPaises({ p, o }).paises;
+verifica('só o país de origem', paises(['United States', 'Japan'], ['US']), ['United States']);
+verifica('os dois, se forem mesmo os dois, pela ordem do Cinemeta', paises(['United Kingdom', 'United States', 'Japan'], ['JP', 'GB']), ['United Kingdom', 'Japan']);
+verifica('sem nenhum em comum, ficam todos', paises(['France', 'Belgium'], ['DE']), ['France', 'Belgium']);
+verifica('se a Wikidata não o conhecer ou não responder, também', [paises(['France', 'Belgium'], []), paises(['France', 'Belgium'])], [['France', 'Belgium'], ['France', 'Belgium']]);
+verifica('um só país fica como está', [paises(['Japan'], ['US']), paises([], ['US']), paises(undefined, ['US'])], [['Japan'], [], []]);
+verifica('os que já não existem, e um que não está na nossa lista', [paises(['West Germany', 'France'], ['DE']), paises(['Soviet Union', 'Italy'], ['SU']), paises(['Zimbabwe', 'Italy'], ['ZW'])], [['West Germany'], ['Soviet Union'], ['Zimbabwe']]);
+const comPaises = { f1: { p: ['United States', 'Japan'], o: ['US'] }, s1: { p: ['Canada', 'Japan'], o: ['CA', 'FR'] }, f2: { p: ['Japan'], o: ['JP'] } };
+const f12 = ['f1', 'f2'].map((id) => filme(id, null));
+resumoCompleto(f12, comPaises, opcoes);
+verifica('o gráfico dos países, com filmes e séries', resumoGeral(f12, resumoSeries([serie('s1', 1, null)], comPaises).lista, opcoes).paises, [['Canada', 1], ['Japan', 1], ['United States', 1]]);
+
+// ——— As principais estatísticas das séries ———
+const ids = (x) => ['melhor', 'pior', 'maisLongo', 'maisCurto', 'maisAntigo'].map((k) => x[k]?.id ?? null);
+const dias = (quantos, primeiro = 0) => Array.from({ length: quantos }, (_, i) => primeiro + i);
+const hoje = opcoes.agora / 86400000;
+const cincoSeries = resumoSeries([serie('b', 9, null), serie('d', 8, null), serie('e', 7, null), serie('a', 5, null), serie('c', 3, null)], {
+  a: { a: 2008, r: 9.5, m: 49, e: dias(20) },
+  b: { a: 1999, r: 8, m: 22, e: [...dias(20), ...dias(30, hoje + 1)] }, // 30 por estrear
+  c: { a: 2019, r: 9.5, m: 60, e: dias(6) },
+  d: { a: 2021 }, // sem nota, e sem se saber quantos episódios tem
+  e: { a: 2020, r: 9, e: dias(6) }, // vistos mais do que os que o Cinemeta conhece
+}, opcoes.agora);
+verifica('melhor, pior, mais longa, mais curta e mais antiga', ids(cincoSeries), ['a', 'b', 'a', 'c', 'b']);
+verifica('o tamanho são os episódios que já estrearam', cincoSeries.lista.map((s) => [s.id, s.aoTodo]), [['b', 20], ['d', 0], ['e', 7], ['a', 20], ['c', 6]]);
+verifica('sem séries, não há nenhuma', ids(resumoSeries([], {})), [null, null, null, null, null]);
+verifica('as dos filmes são pela duração', ids(r), ['f1', 'f3', 'f1', 'f3', 'f1']);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);
