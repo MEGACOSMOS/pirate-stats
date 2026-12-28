@@ -153,7 +153,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 64px; }
 .passos li + li { margin-top: 6px; }
 .espera { display: flex; align-items: center; gap: 10px; color: var(--tinta-3); justify-content: center; margin-top: 16px; }
 .roda {
-  width: 18px; height: 18px; border-radius: 50%;
+  flex: none; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid var(--destaque-suave); border-top-color: var(--destaque);
   animation: roda 0.9s linear infinite;
 }
@@ -391,7 +391,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 dialog h2 { font-size: 1.3rem; margin-bottom: 8px; }
 dialog p { color: var(--tinta-2); }
 dialog .acoes { justify-content: flex-start; margin: 20px 0 8px; }
-dialog > p:last-child { margin-bottom: 0; }
+dialog > p:last-child, #instalar-cuidado { margin-bottom: 0; }
+#instalar-ligar .acoes { justify-content: center; }
+#instalar-desligar { margin-top: 18px; padding: 7px 14px; font-size: 0.85rem; color: var(--tinta-2); }
 .link-copiar { display: flex; gap: 8px; margin-top: 8px; }
 .campo + .link-copiar { margin-top: 14px; }
 .link-copiar input { flex: 1; font-size: 0.8rem; color: var(--tinta-2); }
@@ -435,7 +437,7 @@ footer .botao { margin-bottom: 18px; font-size: 0.95rem; }
 .convite img { width: 44px; height: 44px; }
 .convite p { margin: 4px 0 0; color: var(--tinta-2); font-size: 0.9rem; }
 .convite .acoes { grid-column: 2; justify-content: flex-start; gap: 8px; }
-.convite .botao { padding: 9px 16px; font-size: 0.92rem; }
+.convite .botao { padding: 9px 13px; font-size: 0.92rem; }
 /* No telemóvel, os botões usam a largura toda, para ficarem lado a lado. */
 @media (max-width: 480px) { .convite .acoes { grid-column: 1 / -1; } }
 @keyframes convite { from { opacity: 0; transform: translateY(16px); } }

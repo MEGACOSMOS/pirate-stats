@@ -22,7 +22,7 @@ Sign in with the app you use. If you use both, sign in with both: the dashboard 
 | **Profiles** | One history per account | You pick a profile (profiles with a PIN ask for it); **Switch profile** changes it |
 | **The dashboard** | ✓ | ✓ |
 | **Actual playback time and rewatches** | ✓ | — Nuvio doesn't record them |
-| **Statistics inside the app** | ✓ The add-on adds them to Stremio's home screen | — (see [Limitations](#limitations)) |
+| **Statistics inside the app** | ✓ The add-on adds them to Stremio's home screen | ✓ The add-on adds them to Nuvio's home screen |
 
 **Both together** — once you're in with one app, click **Add my Nuvio account** (or **Add my Stremio account**)
 above the numbers. A movie or series that's in both counts once, and a switch (**Stremio + Nuvio** / **Stremio** / **Nuvio**)
@@ -64,14 +64,14 @@ Every chart in the dashboard has hover tooltips (listing the titles), and **clic
 
 ![Charts for genres, decades, days, times of day, directors, actors and countries](docs/charts.jpg)
 
-**Inside Stremio (add-on)**
+**Inside Stremio or Nuvio (add-on)**
 
-Once installed, the add-on adds two rows to Stremio's home screen:
+Once installed, the add-on adds two rows to the app's home screen:
 
 - **My statistics** — cards with the headline numbers. Each card opens a page with more detail
   (your latest movies, your series, the most rewatched, days of the week as bars, your best months…).
 - **Movies I've watched** — every movie you've watched, which you can sort in *Discover* by most recent,
-  oldest, most rewatched or A to Z.
+  oldest, most rewatched (in Stremio only) or A to Z.
 
 The add-on's **Configure** button opens the full dashboard.
 
@@ -87,8 +87,9 @@ language (and has a language picker at the top); the add-on uses the language ch
    on Stremio's official page or at [nuvio.tv/link](https://nuvio.tv/link) — the same system each app uses to
    connect a TV. Signing in with email and password also works.
 3. See your statistics. Use both apps? Click **Add my Nuvio account** (or **Add my Stremio account**) to join them.
-4. To get your statistics inside Stremio as well, click **Install in Stremio** at the bottom of the page. (A small card
-   also offers it after two minutes on the dashboard, until you answer it.)
+4. To get your statistics inside the app as well, click **Install in Stremio** or **Install in Nuvio** at the bottom of
+   the page. For Nuvio you confirm one more code, because the add-on has its own connection to your account. (A small card
+   also offers the add-on after two minutes on the dashboard, until you answer it.)
 
 Want to see what it looks like first? There's an **[example with a made-up history](https://piratestats.stream/?exemplo&lang=en)**.
 
@@ -97,9 +98,15 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - **Your password never goes through Pirate Stats.** With the code you don't even type it; with email
   and password it goes straight from your browser to Stremio or Nuvio.
 - The dashboard keeps, only in your browser, the session keys Stremio and Nuvio give it to read your history.
-  **Sign out** deletes them (and, on Nuvio, ends that session on Nuvio's side too).
-- The add-on's install link carries your Stremio key **encrypted** (AES-GCM) — anyone who saw the link would get
-  your statistics, not access to your account. It's still personal: don't share it.
+  **Sign out** deletes them (and, on Nuvio, ends that session on Nuvio's side too). An installed add-on keeps working.
+- **The add-on for Stremio** keeps nothing on the server: its install link carries your Stremio key, **encrypted**
+  (AES-GCM).
+- **The add-on for Nuvio** has a session of its own, which stays on the Pirate Stats server: Nuvio replaces a session's
+  key every time it's used, so the key can't travel in the link. It's stored **encrypted** with a secret that only your
+  link has — without the link, nobody can read it, Pirate Stats included — together with your profile's number, your time
+  zone and your language. It's deleted when you click **Disconnect the add-on** (in the window that **Install in Nuvio**
+  opens), when that session ends on Nuvio's side, or after 180 days without use.
+- Either install link is personal: anyone who saw it would get your statistics, not access to your account. Don't share it.
 - **Share** puts your statistics inside the link itself, after the `#` — the part of an address that browsers never send
   to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
   if you leave it there; no session keys, and not what you left halfway. Because nothing is stored, a link doesn't
@@ -109,7 +116,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   are. As with any website, they see your IP address.
 - **Photos of directors and actors** come from Wikipedia: your browser asks it for the up to 16 names shown on the
   dashboard, and nothing else — not which movies you watched, nor who you are. As with any website, it sees your IP address.
-- No database, no logs: none of your history is stored on the server.
+- No logs, and none of your history is stored on the server.
 
 ## Limitations
 
@@ -162,7 +169,8 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - Nuvio doesn't keep the playback time or how many times you watched a movie, so the "time playing" and
   "rewatched" numbers are left out, and each movie counts once.
 - Each Nuvio profile has its own history.
-- **The add-on is for Stremio accounts only**, for now: it reads the history from Stremio.
+- **The add-on shows the profile that was open in the dashboard when you installed it.** Nuvio lets the other profiles use
+  the main profile's add-ons; those see the main profile's statistics.
 
 **Both together**
 
@@ -173,17 +181,21 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
 two apps, `scripts/testar-geral.mjs` for the statistics that mix movies and series, `scripts/testar-pessoas.mjs` for
-the photos and profiles, `scripts/testar-anos.mjs` for the release years, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
+the photos and profiles, `scripts/testar-anos.mjs` for the release years, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, `scripts/testar-linguas.mjs` for every text in every language, and
+`scripts/testar-extensao.mjs` (this one with Node) for the add-on, from end to end, against a make-believe Nuvio and Stremio.
 
 ## For developers
 
 It runs on a **Cloudflare Worker**, with no frameworks and no client-side dependencies: plain HTML, CSS and
 JavaScript. The dashboard talks to Stremio and Nuvio straight from your browser; the Worker serves it and runs the
-add-on. (The code and its comments are in Portuguese.)
+add-on. The only storage is a small Durable Object for each add-on installed in Nuvio, with its encrypted session. (The code
+and its comments are in Portuguese.)
 
 | File | What it does |
 |---|---|
-| `src/worker.js` | The Stremio add-on (manifest, catalogs, stat cards) and the dashboard server |
+| `src/worker.js` | The add-on for Stremio and Nuvio (manifest, catalogs, stat cards) and the dashboard server |
+| `src/sessao-nuvio.js` | The Nuvio session of each installed add-on (a Durable Object): keeps it encrypted, renews it and forgets it |
+| `src/cifra.js` | The encryption of the install links and of the stored sessions |
 | `src/cartao.js` | The stat-card design (SVG), turned into PNG with [resvg](https://github.com/RazrFalcon/resvg) because Stremio's phone and TV apps don't show SVG |
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
@@ -191,7 +203,7 @@ add-on. (The code and its comments are in Portuguese.)
 | `public/anos.js` | The release years of movies, from Wikidata |
 | `public/retrospetiva.js` | The year in review: its screens and the image to download |
 | `public/partilhar.js` | The **Share** link: packs the statistics into the address and reads them back |
-| `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |
+| `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library — shared by the dashboard and the Worker |
 | `public/textos.js`, `textos-mais.js` | Every piece of text in the ten languages — shared by the dashboard and the Worker |
 | `public/textos-partilha.js` | The phrases that change on a shared page, where the reader isn't the one who watched the movies |
 | `src/demo.json` | Example library (real movies and series, made-up dates); regenerate it with `bun run demo` |
@@ -205,12 +217,15 @@ echo "SEGREDO=$(openssl rand -base64 32)" > .dev.vars   # key used to encrypt in
 bun run dev                                           # http://localhost:8010 (the example is at /?exemplo)
 ```
 
-To publish: `bunx wrangler secret put SEGREDO` (once) and `bun run deploy`. Changing `SEGREDO` invalidates any
+To publish: `bunx wrangler secret put SEGREDO` (once) and `bun run deploy`, which also creates the storage for the Nuvio
+sessions (it works on Cloudflare's free plan). Changing `SEGREDO` invalidates any
 existing install links. The custom domains are set in `wrangler.toml`: piratestats.stream, and the old
 stremiostats.stream, kept for add-ons installed from it.
 
 **Add-on routes:** `/<cfg>/manifest.json`, `/<cfg>/catalog/movie/…`, `/<cfg>/meta/movie/mvest:….json`,
-`/<cfg>/configure` (dashboard). `<cfg>` is the encrypted key, or `demo` / `demo-en` / `demo-fr`… for the example.
+`/<cfg>/configure` (dashboard). `<cfg>` is the encrypted Stremio key, `nuvio-` and the encrypted secret of a stored Nuvio
+session, or `demo` / `demo-en` / `demo-fr`… for the example. `POST /api/ligar` makes a link (or changes the language of one),
+and `POST /api/desligar` deletes a stored Nuvio session.
 `/capa/<IMDb id>` serves a movie's poster from the same site, so the year-in-review image can draw it.
 
 ---

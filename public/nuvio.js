@@ -2,8 +2,10 @@
 //
 // As contas do Nuvio vivem num Supabase (api.nuvio.tv). O navegador fala
 // diretamente com ele, como faz com o Stremio: a palavra-passe e as chaves de
-// sessão nunca passam pelo nosso servidor. A chave "publishable" é pública (o
-// próprio Nuvio publica-a em /.well-known/nuvio e todas as aplicações a trazem).
+// sessão do painel nunca passam pelo nosso servidor. A extensão tem uma sessão
+// só dela, que o servidor guarda e usa com estas mesmas funções
+// (src/sessao-nuvio.js). A chave "publishable" é pública (o próprio Nuvio
+// publica-a em /.well-known/nuvio e todas as aplicações a trazem).
 //
 // O histórico do Nuvio não tem o formato do Stremio, por isso
 // bibliotecaDoNuvio() traduz-o para itens como os da biblioteca do Stremio: o
@@ -26,17 +28,20 @@ const PAGINA_BIBLIOTECA = 500;
 
 // ——— Falar com o servidor ———
 
-let chavePedida = null;
-// A chave publicada pelo Nuvio; se a descoberta falhar, a que está aqui.
-function chavePublica() {
-  chavePedida ??= fetch(`${NUVIO}/.well-known/nuvio`)
-    .then((r) => (r.ok ? r.json() : null))
-    .then((j) => (j?.service === 'nuvio' && j.publishable_key) || CHAVE_RESERVA)
-    .catch(() => CHAVE_RESERVA);
-  return chavePedida;
+let chaveSabida = null;
+// A chave publicada pelo Nuvio; se a descoberta falhar, a que está aqui. Guarda-se a chave, e
+// não o pedido: no servidor, ninguém pode ficar à espera de um pedido feito por outra pessoa.
+async function chavePublica() {
+  if (chaveSabida) return chaveSabida;
+  try {
+    const r = await fetch(`${NUVIO}/.well-known/nuvio`);
+    const j = r.ok ? await r.json() : null;
+    if (j?.service === 'nuvio' && j.publishable_key) chaveSabida = j.publishable_key;
+  } catch { /* sem Internet, ou sem esse ficheiro */ }
+  return chaveSabida || CHAVE_RESERVA;
 }
 
-// Os erros que vêm do Nuvio (e não da ligação à Internet) levam doNuvio e o estado HTTP.
+// Os erros que vêm do Nuvio (e não da ligação à Internet) levam doNuvio, o estado HTTP e o código.
 async function pedido(caminho, { corpo, token } = {}) {
   const apikey = await chavePublica();
   const r = await fetch(NUVIO + caminho, {
@@ -51,6 +56,7 @@ async function pedido(caminho, { corpo, token } = {}) {
     const e = new Error(j?.message || j?.msg || j?.error_description || j?.error || `HTTP ${r.status}`);
     e.doNuvio = true;
     e.estado = r.status;
+    e.codigo = j?.error_code || j?.error || null;
     throw e;
   }
   return j;
@@ -71,8 +77,37 @@ export async function entrarComSenha(email, password) {
   return sessaoDe(await pedido('/auth/v1/token?grant_type=password', { corpo: { email, password } }));
 }
 
+// Se o Nuvio recusar a chave, por a sessão ter terminado, o erro leva sessaoAcabou. As outras
+// falhas (sem Internet, o Nuvio em baixo, pedidos a mais) passam, e a chave continua a servir.
 export async function renovarSessao(renovar) {
-  return sessaoDe(await pedido('/auth/v1/token?grant_type=refresh_token', { corpo: { refresh_token: renovar } }));
+  try {
+    return sessaoDe(await pedido('/auth/v1/token?grant_type=refresh_token', { corpo: { refresh_token: renovar } }));
+  } catch (e) {
+    throw Object.assign(e, { sessaoAcabou: (e.estado === 400 || e.estado === 403) && !!e.codigo });
+  }
+}
+
+// Um pedido ao Nuvio com uma sessão, que se renova sozinha: quando a chave de acesso está a
+// acabar, ou quando o Nuvio já não a aceita. guardar() é chamado sempre que as chaves mudam.
+const renovacoes = new WeakMap(); // sessão → a renovação a decorrer, para não se pedir duas vezes
+async function acessoDe(sessao, guardar, forcar = false) {
+  if (forcar || Date.now() > sessao.expira - 60 * 1000) {
+    if (!renovacoes.has(sessao)) {
+      renovacoes.set(sessao, renovarSessao(sessao.renovar)
+        .then((nova) => guardar(Object.assign(sessao, nova)))
+        .finally(() => renovacoes.delete(sessao)));
+    }
+    await renovacoes.get(sessao);
+  }
+  return sessao.acesso;
+}
+export async function comSessao(sessao, guardar, fazer) {
+  try {
+    return await fazer(await acessoDe(sessao, guardar));
+  } catch (e) {
+    if (e.estado !== 401 || e.sessaoAcabou) throw e;
+    return fazer(await acessoDe(sessao, guardar, true));
+  }
 }
 
 // Termina a sessão no servidor (a chave de renovar deixa de servir).
@@ -145,6 +180,7 @@ async function todasAsPaginas(pedirPagina, tamanho) {
 // Os vistos, o progresso (o servidor devolve os 1000 mais recentes, que chegam
 // para os filmes a meio e para as durações) e a biblioteca (nomes e capas).
 export async function historico(acesso, perfil) {
+  await chavePublica(); // antes dos três pedidos, para não a irem buscar todos
   const [vistos, progresso, biblioteca] = await Promise.all([
     todasAsPaginas((p) => rpc('sync_pull_watched_items', { p_profile_id: perfil, p_page: p + 1, p_page_size: PAGINA_VISTOS }, acesso), PAGINA_VISTOS),
     rpc('sync_pull_watch_progress', { p_profile_id: perfil }, acesso),
@@ -154,6 +190,9 @@ export async function historico(acesso, perfil) {
 }
 
 // ——— Do Nuvio ao formato do Stremio ———
+
+// O que o painel e a extensão usam do histórico (as três partes explicam-se mais abaixo).
+export const lerHistorico = (h) => ({ filmes: bibliotecaDoNuvio(h), series: seriesDoNuvio(h), emCurso: emCursoDoNuvio(h) });
 
 const eFilme = (tipo) => ['movie', 'film'].includes(String(tipo || '').trim().toLowerCase());
 const semEpisodio = (x) => x.season == null && x.episode == null;

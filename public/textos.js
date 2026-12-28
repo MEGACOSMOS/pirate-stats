@@ -180,7 +180,7 @@ const T = {
     instalar: 'Instalar no Stremio',
     sair: 'Sair',
     entrada_titulo: 'Tudo o que já viste no Stremio ou no Nuvio, em números.',
-    entrada_texto: 'Quantos filmes e episódios, quantas horas, os teus géneros, realizadores e atores preferidos, os dias e as horas em que mais vês — e uma extensão que põe tudo isto dentro do próprio Stremio.',
+    entrada_texto: 'Quantos filmes e episódios, quantas horas, os teus géneros, realizadores e atores preferidos, os dias e as horas em que mais vês — e uma extensão que põe tudo isto dentro do Stremio ou do Nuvio.',
     entrar_link: 'Entrar com a minha conta do Stremio',
     ver_exemplo: 'Ver um exemplo',
     alternativa: 'Prefiro escrever o email e a palavra-passe',
@@ -257,6 +257,10 @@ const T = {
     abrir_no_stremio: 'Abrir no Stremio',
     fechar: 'Fechar',
     janela_se_nao: 'Se o botão não abrir o Stremio, copia este link e cola-o na pesquisa da página de extensões do Stremio:',
+    janela_se_nao_nuvio: 'Instalada num aparelho, aparece também nos outros onde usas a mesma conta. Se o botão não abrir o Nuvio, copia este link e cola-o no Nuvio, em Definições → Conteúdo e descoberta → Extensões:',
+    janela_ligar_nuvio: 'A extensão precisa de uma ligação só dela ao teu Nuvio. A chave fica no nosso servidor, cifrada: só o link da extensão a consegue abrir.',
+    desligar: 'Desligar a extensão',
+    desligar_aviso: 'A extensão deixa de funcionar em todos os teus aparelhos e a chave dela é apagada do servidor. Para a voltares a ter, instala-a outra vez.',
     link_aria: 'Link da extensão',
     copiar: 'Copiar',
     copiado: 'Copiado',
@@ -447,7 +451,7 @@ const T = {
     instalar: 'Install in Stremio',
     sair: 'Sign out',
     entrada_titulo: 'Everything you’ve watched on Stremio or Nuvio, in numbers.',
-    entrada_texto: 'How many movies and episodes, how many hours, your favourite genres, directors and actors, the days and times you watch the most — plus an add-on that puts all of this inside Stremio itself.',
+    entrada_texto: 'How many movies and episodes, how many hours, your favourite genres, directors and actors, the days and times you watch the most — plus an add-on that puts all of this inside Stremio or Nuvio.',
     entrar_link: 'Sign in with my Stremio account',
     ver_exemplo: 'See an example',
     alternativa: 'I’d rather type my email and password',
@@ -524,6 +528,10 @@ const T = {
     abrir_no_stremio: 'Open in Stremio',
     fechar: 'Close',
     janela_se_nao: 'If the button doesn’t open Stremio, copy this link and paste it into the search on Stremio’s add-ons page:',
+    janela_se_nao_nuvio: 'Once installed on one device, it also shows up on the others where you use the same account. If the button doesn’t open Nuvio, copy this link and paste it in Nuvio, under Settings → Content & Discovery → Addons:',
+    janela_ligar_nuvio: 'The add-on needs its own connection to your Nuvio. Its key stays on our server, encrypted: only the add-on’s link can open it.',
+    desligar: 'Disconnect the add-on',
+    desligar_aviso: 'The add-on will stop working on all your devices and its key will be deleted from the server. To get it back, install it again.',
     link_aria: 'Add-on link',
     copiar: 'Copy',
     copiado: 'Copied',
@@ -712,7 +720,7 @@ const T = {
     instalar: 'Installer dans Stremio',
     sair: 'Se déconnecter',
     entrada_titulo: 'Tout ce que tu as vu sur Stremio ou Nuvio, en chiffres.',
-    entrada_texto: 'Combien de films et d’épisodes, combien d’heures, tes genres, réalisateurs et acteurs préférés, les jours et les heures où tu regardes le plus — et une extension qui met tout cela dans Stremio.',
+    entrada_texto: 'Combien de films et d’épisodes, combien d’heures, tes genres, réalisateurs et acteurs préférés, les jours et les heures où tu regardes le plus — et une extension qui met tout cela dans Stremio ou Nuvio.',
     entrar_link: 'Me connecter avec mon compte Stremio',
     ver_exemplo: 'Voir un exemple',
     alternativa: 'Je préfère saisir mon e-mail et mon mot de passe',
@@ -789,6 +797,10 @@ const T = {
     abrir_no_stremio: 'Ouvrir dans Stremio',
     fechar: 'Fermer',
     janela_se_nao: 'Si le bouton n’ouvre pas Stremio, copie ce lien et colle-le dans la recherche de la page des extensions de Stremio :',
+    janela_se_nao_nuvio: 'Installée sur un appareil, elle apparaît aussi sur les autres où tu utilises le même compte. Si le bouton n’ouvre pas Nuvio, copie ce lien et colle-le dans Nuvio, sous Paramètres → Contenu et découverte → Addons :',
+    janela_ligar_nuvio: 'L’extension a besoin de sa propre connexion à ton Nuvio. Sa clé reste sur notre serveur, chiffrée : seul le lien de l’extension peut l’ouvrir.',
+    desligar: 'Déconnecter l’extension',
+    desligar_aviso: 'L’extension ne fonctionnera plus sur aucun de tes appareils et sa clé sera effacée du serveur. Pour la retrouver, réinstalle-la.',
     link_aria: 'Lien de l’extension',
     copiar: 'Copier',
     copiado: 'Copié',
@@ -977,7 +989,7 @@ const T = {
     instalar: 'Instalar en Stremio',
     sair: 'Cerrar sesión',
     entrada_titulo: 'Todo lo que has visto en Stremio o en Nuvio, en números.',
-    entrada_texto: 'Cuántas películas y episodios, cuántas horas, tus géneros, directores y actores favoritos, los días y las horas en que más ves — y un complemento que pone todo esto dentro del propio Stremio.',
+    entrada_texto: 'Cuántas películas y episodios, cuántas horas, tus géneros, directores y actores favoritos, los días y las horas en que más ves — y un complemento que pone todo esto dentro de Stremio o Nuvio.',
     entrar_link: 'Entrar con mi cuenta de Stremio',
     ver_exemplo: 'Ver un ejemplo',
     alternativa: 'Prefiero escribir el correo y la contraseña',
@@ -1054,6 +1066,10 @@ const T = {
     abrir_no_stremio: 'Abrir en Stremio',
     fechar: 'Cerrar',
     janela_se_nao: 'Si el botón no abre Stremio, copia este enlace y pégalo en el buscador de la página de complementos de Stremio:',
+    janela_se_nao_nuvio: 'Instalado en un dispositivo, aparece también en los demás donde usas la misma cuenta. Si el botón no abre Nuvio, copia este enlace y pégalo en Nuvio, en Configuración → Contenido y descubrimiento → Complementos:',
+    janela_ligar_nuvio: 'El complemento necesita su propia conexión con tu Nuvio. Su clave se queda en nuestro servidor, cifrada: solo el enlace del complemento puede abrirla.',
+    desligar: 'Desconectar el complemento',
+    desligar_aviso: 'El complemento dejará de funcionar en todos tus dispositivos y su clave se borrará del servidor. Para volver a tenerlo, instálalo de nuevo.',
     link_aria: 'Enlace del complemento',
     copiar: 'Copiar',
     copiado: 'Copiado',
@@ -1242,7 +1258,7 @@ const T = {
     instalar: 'Installa in Stremio',
     sair: 'Esci',
     entrada_titulo: 'Tutto quello che hai visto su Stremio o su Nuvio, in numeri.',
-    entrada_texto: 'Quanti film ed episodi, quante ore, i tuoi generi, registi e attori preferiti, i giorni e le ore in cui guardi di più — e un componente aggiuntivo che porta tutto questo dentro Stremio.',
+    entrada_texto: 'Quanti film ed episodi, quante ore, i tuoi generi, registi e attori preferiti, i giorni e le ore in cui guardi di più — e un componente aggiuntivo che porta tutto questo dentro Stremio o Nuvio.',
     entrar_link: 'Accedi con il mio account Stremio',
     ver_exemplo: 'Vedi un esempio',
     alternativa: 'Preferisco inserire email e password',
@@ -1319,6 +1335,10 @@ const T = {
     abrir_no_stremio: 'Apri in Stremio',
     fechar: 'Chiudi',
     janela_se_nao: 'Se il pulsante non apre Stremio, copia questo link e incollalo nella ricerca della pagina dei componenti aggiuntivi di Stremio:',
+    janela_se_nao_nuvio: 'Installato su un dispositivo, compare anche sugli altri in cui usi lo stesso account. Se il pulsante non apre Nuvio, copia questo link e incollalo in Nuvio, in Impostazioni → Contenuti e Scoperta → Addon:',
+    janela_ligar_nuvio: 'Il componente ha bisogno di un collegamento tutto suo al tuo Nuvio. La chiave resta sul nostro server, cifrata: solo il link del componente può aprirla.',
+    desligar: 'Scollega il componente',
+    desligar_aviso: 'Il componente smetterà di funzionare su tutti i tuoi dispositivi e la sua chiave verrà cancellata dal server. Per riaverlo, installalo di nuovo.',
     link_aria: 'Link del componente',
     copiar: 'Copia',
     copiado: 'Copiato',
@@ -1512,6 +1532,41 @@ for (const [l, x] of Object.entries(MAIS)) {
   NO_DIA[l] = x.noDia;
   PERIODOS[l] = x.periodos;
   HORAS[l] = x.hora;
+}
+
+// ——— As frases para o Nuvio ———
+//
+// O Nuvio e o Stremio dizem-se da mesma maneira em todas as línguas do site (acabam ambos em
+// "-io": "do Stremio" / "do Nuvio", "Stremio’ya" / "Nuvio’ya"), por isso estas frases servem
+// para o Nuvio trocando só o nome. A exceção é o polaco "ze Stremio", que com o Nuvio é
+// "z Nuvio".
+const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes',
+  'abrir_stremio', 'continuar_stremio', 'rodape', 'erro_ligacao', 'erro_recarregar', 'erro_sessao',
+  'juntar_conta', 'erro_link',
+  // Instalar a extensão
+  'instalar', 'janela_titulo', 'janela_texto_html', 'abrir_no_stremio', 'convite_titulo', 'convite_texto',
+  // Dentro da aplicação
+  'ext_descricao', 'c_vazio', 'c_total_sem_data', 'c_total_desc', 'c_sem_data', 'c_sessao'];
+
+// Uma frase (ou uma lista delas, ou uma função que a escreve) com o nome de outra aplicação.
+export function comNome(x, nome) {
+  if (typeof x === 'function') return (...a) => comNome(x(...a), nome);
+  if (Array.isArray(x)) return x.map((y) => comNome(y, nome));
+  return (nome === 'Nuvio' ? x.replace(/\bze Stremio/g, 'z Stremio') : x).replace(/Stremio/g, nome);
+}
+
+const doNuvio = new WeakMap();
+// As frases de textos(), ou as da página partilhada, para uma conta do Nuvio.
+export function textosDoNuvio(t) {
+  if (!doNuvio.has(t)) {
+    doNuvio.set(t, {
+      ...t,
+      ...Object.fromEntries(COM_O_NOME.map((k) => [k, comNome(t[k], 'Nuvio')])),
+      erro_senha: t.erro_senha_nuvio, // o Nuvio só tem email e palavra-passe
+      janela_se_nao: t.janela_se_nao_nuvio,
+    });
+  }
+  return doNuvio.get(t);
 }
 
 const cache = new Map();

@@ -1,8 +1,9 @@
 // Confirma a tradução do histórico do Nuvio para o formato do Stremio
 // (bun scripts/testar-nuvio.mjs): datas nos três formatos, episódios e
 // séries fora dos filmes, filmes a meio, o limiar dos 90 %, as contas que se
-// seguem, os episódios das séries e o Stremio e o Nuvio juntos.
-import { bibliotecaDoNuvio, seriesDoNuvio, emCursoDoNuvio, instanteNuvio } from '../public/nuvio.js';
+// seguem, os episódios das séries, o Stremio e o Nuvio juntos e a renovação da
+// sessão. (O que o servidor faz com a da extensão está em testar-extensao.mjs.)
+import { bibliotecaDoNuvio, seriesDoNuvio, emCursoDoNuvio, instanteNuvio, comSessao } from '../public/nuvio.js';
 import { lerBiblioteca, lerSeries, lerSeriesComDatas, lerEmCurso, seriesAMeio, episodiosEm, juntarContas, resumoBase } from '../public/estatisticas.js';
 
 let falhas = 0;
@@ -209,6 +210,47 @@ confere('a meio nas duas: o que estava à espera já foi visto na outra', await 
   ['Breaking Bad', 1, 6, 15, 0.25, 'stremio+nuvio', 'stremio']);
 confere('a meio nas duas: tirada do Stremio, mas vista depois no Nuvio', await nasDuasContas(noStremioEm('1:4', 0, '1:3', dia(20)), { vistos: [episodio('tt0903747', 1, 4, dia(25))] }),
   ['Breaking Bad', 1, 5, 16, 0.2, 'stremio+nuvio', 'nuvio']);
+
+// ——— A sessão ———
+
+// O servidor do Nuvio, com a resposta que se quiser à renovação.
+let renovar;
+let renovacoes = 0;
+globalThis.fetch = async (url) => {
+  const [estado, corpo] = String(url).includes('/auth/v1/token') ? (renovacoes++, renovar()) : [404, {}];
+  return new Response(JSON.stringify(corpo), { status: estado });
+};
+const nova = () => [200, { access_token: 'nova', refresh_token: 'r2', expires_in: 7200 }];
+const sessaoCom = (expira) => ({ acesso: 'velha', renovar: 'r1', expira, perfil: 3 });
+const tentar = async (sessao, fazer) => {
+  renovacoes = 0;
+  let guardadas = 0;
+  try {
+    const r = await Promise.all([1, 2, 3].map(() => comSessao(sessao, () => { guardadas++; }, fazer)));
+    return [r.join('+'), renovacoes, guardadas];
+  } catch (e) { return [e.sessaoAcabou ? 'acabou' : `erro ${e.estado ?? 'de rede'}`, sessao.renovar, guardadas]; }
+};
+const emDuasHoras = () => Date.now() + 2 * H;
+renovar = nova;
+confere('sessão: a chave ainda serve', await tentar(sessaoCom(emDuasHoras()), async (a) => a), ['velha+velha+velha', 0, 0]);
+const quase = sessaoCom(Date.now() + 30000);
+confere('sessão: a acabar, renova-se uma vez para todos os pedidos', await tentar(quase, async (a) => a), ['nova+nova+nova', 1, 1]);
+confere('sessão: fica com as chaves novas e com o resto', [quase.acesso, quase.renovar, quase.expira > Date.now() + H, quase.perfil], ['nova', 'r2', true, 3]);
+const soNova = async (a) => { if (a !== 'nova') throw Object.assign(new Error('JWT expired'), { estado: 401 }); return a; };
+confere('sessão: recusada antes do tempo, renova-se e repete', await tentar(sessaoCom(emDuasHoras()), soNova), ['nova+nova+nova', 1, 1]);
+for (const [nome, estado, corpo, esperado] of [
+  ['a chave já não existe', 400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 'acabou'],
+  ['conta suspensa', 403, { code: 403, error_code: 'user_banned', msg: 'User is banned' }, 'acabou'],
+  ['recusada na forma do OAuth', 400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' }, 'acabou'],
+  ['pedidos a mais', 429, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }, 'erro 429'],
+  ['o Nuvio em baixo', 503, {}, 'erro 503'],
+  ['a chave pública recusada', 401, { message: 'Invalid authentication credentials' }, 'erro 401'],
+]) {
+  renovar = () => [estado, corpo];
+  confere(`sessão: ${nome}`, await tentar(sessaoCom(0), async (a) => a), [esperado, 'r1', 0]);
+}
+renovar = () => { throw new TypeError('fetch failed'); };
+confere('sessão: sem Internet', await tentar(sessaoCom(0), async (a) => a), ['erro de rede', 'r1', 0]);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

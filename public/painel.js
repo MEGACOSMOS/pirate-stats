@@ -5,7 +5,7 @@ import { lerBiblioteca, lerSeries, lerSeriesComDatas, lerEmCurso, seriesAMeio, j
 import { anosDeEstreia } from '/anos.js';
 import { prepararRetrospetiva, abrirRetrospetiva } from '/retrospetiva.js';
 import { procurarPessoas, perfilDaPessoa, chavePessoa } from '/pessoas.js';
-import { textos, linguaDe, LINGUAS } from '/textos.js';
+import { textos, textosDoNuvio, comNome, linguaDe, LINGUAS } from '/textos.js';
 import * as nuvio from '/nuvio.js';
 import { criarPartilha, lerPartilha, ePartilha, LINK_COMPRIDO } from '/partilhar.js';
 import { DE_OUTRO } from '/textos-partilha.js';
@@ -34,10 +34,10 @@ const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const duracao = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}min` : `${min} min`);
 
-// /<cfg>/configure é o que o Stremio abre no botão "Configurar" da extensão.
+// /<cfg>/configure é o que o Stremio e o Nuvio abrem no botão "Configurar" da extensão.
 const caminho = location.pathname.split('/').filter(Boolean);
 const eDemo = (x) => /^demo(-[a-z]{2})?$/.test(x || '');
-const cfgDoStremio = caminho.length === 2 && caminho[1] === 'configure' && !eDemo(caminho[0]) ? caminho[0] : null;
+const cfgDaExtensao = caminho.length === 2 && caminho[1] === 'configure' && !eDemo(caminho[0]) ? caminho[0] : null;
 const parametros = new URLSearchParams(location.search);
 const pedeExemplo = eDemo(caminho[0]) || parametros.has('exemplo');
 // ?retrospetiva=2025 mostra a retrospetiva desse ano fora de dezembro e janeiro.
@@ -50,16 +50,6 @@ const linguaEscolhida = parametros.get('lang') || guardado.ler(CHAVE_LINGUA);
 let base = textos(linguaDe(linguaEscolhida, navigator.languages || [], navigator.language));
 let t = base;
 
-// O Nuvio e o Stremio dizem-se da mesma maneira em todas as línguas do site
-// (acabam ambos em "-io": "do Stremio" / "do Nuvio", "Stremio’ya" / "Nuvio’ya"),
-// por isso estas frases servem para o Nuvio trocando só o nome. A exceção é o
-// polaco "ze Stremio", que com o Nuvio é "z Nuvio".
-const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes',
-  'abrir_stremio', 'continuar_stremio', 'rodape', 'erro_ligacao', 'erro_recarregar', 'erro_sessao',
-  'juntar_conta'];
-const comNomeNuvio = (x) => (typeof x === 'function'
-  ? (...a) => comNomeNuvio(x(...a))
-  : String(x).replace(/\bze Stremio/g, 'z Nuvio').replace(/Stremio/g, 'Nuvio').replace(/stremio/g, 'nuvio'));
 // Na página de outra pessoa, as frases não tratam por "tu" quem a está a ver.
 const deOutraPessoa = new WeakMap();
 function frases() {
@@ -67,19 +57,7 @@ function frases() {
   if (!deOutraPessoa.has(base)) deOutraPessoa.set(base, { ...base, ...DE_OUTRO[base.lingua] });
   return deOutraPessoa.get(base);
 }
-const doNuvio = new WeakMap();
-function textosDe(conta) {
-  const f = frases();
-  if (conta !== 'nuvio') return f;
-  if (!doNuvio.has(f)) {
-    doNuvio.set(f, {
-      ...f,
-      ...Object.fromEntries(COM_O_NOME.map((k) => [k, comNomeNuvio(f[k])])),
-      erro_senha: f.erro_senha_nuvio, // o Nuvio só tem email e palavra-passe
-    });
-  }
-  return doNuvio.get(f);
-}
+const textosDe = (conta) => (conta === 'nuvio' ? textosDoNuvio(frases()) : frases());
 
 const seletor = $('#lingua');
 seletor.innerHTML = Object.entries(LINGUAS).map(([codigo, nome]) => `<option value="${codigo}" lang="${codigo}">${nome}</option>`).join('');
@@ -99,6 +77,10 @@ function aplicarTextos() {
     if (chave.endsWith('_html')) el.innerHTML = tx[chave];
     else el.textContent = tx[chave];
   }
+  // Com as duas contas, o convite fala das duas aplicações.
+  if (origem() === 'juntos') {
+    for (const el of document.querySelectorAll('#convite [data-t^="convite_"]')) el.textContent = comNome(base[el.dataset.t], 'Stremio\u00a0/\u00a0Nuvio');
+  }
   for (const el of document.querySelectorAll('[data-t-aria]')) el.setAttribute('aria-label', t[el.dataset.tAria]);
   for (const el of document.querySelectorAll('[data-t-dica]')) el.title = t[el.dataset.tDica];
   if (ultimoErro) erroEntrada(...ultimoErro);
@@ -116,8 +98,9 @@ seletor.addEventListener('change', () => {
 // ——— Vistas ———
 
 // As contas deste navegador: a do Stremio ({ authKey, nome }) e a do Nuvio
-// ({ conta: 'nuvio', acesso, renovar, expira, perfil, nome, perfis }). Pode
-// haver as duas, e então o painel junta-as (ou mostra só uma, à escolha).
+// ({ conta: 'nuvio', acesso, renovar, expira, perfil, nome, perfis, extensoes },
+// com o link da extensão de cada perfil). Pode haver as duas, e então o painel
+// junta-as (ou mostra só uma, à escolha).
 const contas = { stremio: null, nuvio: null };
 function guardarContas() {
   if (contas.stremio) guardado.escrever(CHAVE_SESSAO, contas.stremio);
@@ -127,19 +110,22 @@ function guardarContas() {
 }
 
 // modo: null (por entrar), 'conta' (Stremio), 'nuvio', 'juntos' (Stremio e
-// Nuvio), 'stremio' (aberto a partir da extensão), 'demo' ou 'partilhada' (a
-// página de outra pessoa, aberta com um link de partilhar.js).
+// Nuvio), 'extensao' (aberto a partir dela; conta diz se é a do 'stremio' ou a
+// do 'nuvio'), 'demo' ou 'partilhada' (a página de outra pessoa, aberta com um
+// link de partilhar.js).
 let estado = { modo: null, cfg: null };
 // { modo, nome, criado, porSeparar } da página partilhada que está aberta (ver partilhar.js).
 let partilhada = null;
 // De que contas vêm os números que estão à vista.
-const origem = () => (estado.modo === 'partilhada' ? partilhada.modo : estado.modo);
+const origem = () => (estado.modo === 'partilhada' ? partilhada.modo : estado.modo !== 'extensao' ? estado.modo : estado.conta === 'nuvio' ? 'nuvio' : 'conta');
 const agoraMs = () => partilhada?.criado ?? Date.now();
 const contaAberta = () => (origem() === 'nuvio' ? 'nuvio' : 'stremio');
 const leStremio = () => estado.modo === 'conta' || estado.modo === 'juntos';
 const leNuvio = () => estado.modo === 'nuvio' || estado.modo === 'juntos';
 const temConta = () => !!(contas.stremio || contas.nuvio);
 const VISTA_DO_MODO = { conta: 'stremio', nuvio: 'nuvio', juntos: 'juntos' };
+// Onde se pode instalar a extensão com o que está à vista.
+const aplicacoes = () => ($('#vista-painel').hidden || estado.modo === 'partilhada' ? [] : estado.modo === 'juntos' ? ['stremio', 'nuvio'] : [contaAberta()]);
 
 // O modo das contas guardadas: com as duas, a vista escolhida da última vez.
 function modoDasContas() {
@@ -154,9 +140,9 @@ function mostrar(vista) {
   for (const v of ['entrada', 'carregar', 'painel']) $(`#vista-${v}`).hidden = v !== vista;
   const noPainel = vista === 'painel';
   const deOutro = estado.modo === 'partilhada';
-  // A extensão lê a biblioteca do Stremio; só com o Nuvio fica só o painel.
-  $('#instalar').hidden = !noPainel || deOutro || estado.modo === 'nuvio';
-  if ($('#instalar').hidden) $('#convite').hidden = true;
+  const apps = aplicacoes();
+  for (const b of document.querySelectorAll('[data-instalar]')) b.hidden = !apps.includes(b.dataset.instalar);
+  if (!apps.length) $('#convite').hidden = true;
   $('#partilhar').hidden = !noPainel || deOutro || estado.modo === 'demo';
   $('#trocar-perfil').hidden = !noPainel || !leNuvio() || !(contas.nuvio?.perfis > 1);
   $('#sair').hidden = !noPainel || deOutro || estado.modo === 'demo';
@@ -318,6 +304,7 @@ async function entrou(authKey, utilizador) {
 // O último histórico lido de cada conta, para trocar de vista sem o ler outra vez.
 let leituras = {};
 const lerStremio = async (itens) => ({ ...lerBiblioteca(itens), series: await lerSeries(itens), emCurso: await lerEmCurso(itens) });
+const lerNuvio = ({ filmes, series, emCurso }) => ({ ...lerBiblioteca(filmes), series: lerSeriesComDatas(series), emCurso });
 
 // Lê o histórico das contas deste navegador (as que a vista mostra) e desenha.
 // daMemoria: usa o que já foi lido (ao trocar de vista), e mantém os filtros.
@@ -351,12 +338,7 @@ async function carregarContas(daMemoria = false) {
   if (leNuvio() && !leituras.nuvio) {
     progresso(0.02, textosDe('nuvio').a_ler);
     try {
-      const historico = await comNuvio((acesso) => nuvio.historico(acesso, contas.nuvio.perfil));
-      leituras.nuvio = {
-        ...lerBiblioteca(nuvio.bibliotecaDoNuvio(historico)),
-        series: lerSeriesComDatas(nuvio.seriesDoNuvio(historico)),
-        emCurso: nuvio.emCursoDoNuvio(historico),
-      };
+      leituras.nuvio = lerNuvio(nuvio.lerHistorico(await comNuvio((acesso) => nuvio.historico(acesso, contas.nuvio.perfil))));
     } catch (e) {
       falhaNuvio(e);
       return;
@@ -376,58 +358,38 @@ function falhaStremio(e) {
   erroEntrada(e.doStremio ? 'erro_sessao' : 'erro_recarregar', 'stremio');
 }
 
-// A biblioteca vem do servidor da extensão (exemplo, ou aberto a partir do Stremio).
+// A biblioteca vem do servidor da extensão (exemplo, ou aberto a partir dela).
 async function carregarDoServidor(cfg) {
   mostrar('carregar');
   progresso(0.02, eDemo(cfg) ? t.a_preparar : t.a_ler);
   try {
     const r = await fetch(`/${encodeURIComponent(cfg)}/biblioteca.json`);
     if (!r.ok) throw Object.assign(new Error(String(r.status)), { estado: r.status });
-    const { itens, lingua } = await r.json();
-    // Aberto a partir do Stremio sem língua escolhida neste navegador: a da extensão.
+    const { itens, lingua, ...lido } = await r.json();
+    // Aberto a partir da extensão, sem língua escolhida neste navegador: a dela.
     if (lingua && !linguaEscolhida && !eDemo(cfg) && lingua !== t.lingua) {
       base = textos(lingua);
       aplicarTextos();
     }
-    await construir(await lerStremio(itens));
+    await construir(itens ? await lerStremio(itens) : lerNuvio(lido));
   } catch (e) {
+    const conta = contaAberta();
     estado = { modo: null, cfg: null };
     history.replaceState(null, '', '/');
     mostrar('entrada');
-    erroEntrada(e.estado === 401 || e.estado === 404 ? 'erro_link' : 'erro_historico');
+    erroEntrada(e.estado === 401 || e.estado === 404 ? 'erro_link' : 'erro_historico', conta);
   }
 }
 
 // ——— Nuvio ———
 //
-// A sessão fica neste navegador (contas.nuvio). A chave de acesso dura pouco;
-// quando acaba, troca-se a de renovar por um par novo.
+// A sessão fica neste navegador (contas.nuvio), e as chaves novas também, sempre
+// que se renovam.
 
-let renovacao = null;
-async function acessoNuvio(forcar = false) {
+const comNuvio = (fazer) => {
   const s = contas.nuvio;
-  if (forcar || Date.now() > s.expira - 60 * 1000) {
-    renovacao ??= nuvio.renovarSessao(s.renovar)
-      .then((nova) => {
-        Object.assign(s, nova);
-        if (contas.nuvio === s) guardarContas();
-      })
-      .catch((e) => { throw Object.assign(e, { sessaoAcabou: !!e.doNuvio }); })
-      .finally(() => { renovacao = null; });
-    await renovacao;
-  }
-  return s.acesso;
-}
-
-// Um pedido ao Nuvio; se a chave de acesso já não servir, renova e tenta outra vez.
-async function comNuvio(fazer) {
-  try {
-    return await fazer(await acessoNuvio());
-  } catch (e) {
-    if (e.estado !== 401 || e.sessaoAcabou) throw e;
-    return fazer(await acessoNuvio(true));
-  }
-}
+  return nuvio.comSessao(s, () => { if (contas.nuvio === s) guardarContas(); }, fazer);
+};
 
 // Sessão terminada (ou recusada): sai dela (a do Stremio, se houver, fica) e
 // volta à entrada. Outros erros: pede para recarregar.
@@ -440,6 +402,23 @@ function falhaNuvio(e) {
   estado = { modo: null, cfg: null };
   mostrar('entrada');
   erroEntrada(acabou ? 'erro_sessao' : 'erro_recarregar', 'nuvio');
+}
+
+// Espera que se confirme um código em nuvio.tv/link. Devolve a sessão, ou null se o código
+// deixou de servir ou se entretanto se desistiu.
+async function esperarConfirmacao(pedido, desistiu) {
+  const limite = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < limite) {
+    await esperar(pedido.intervalo);
+    if (desistiu()) return null;
+    let situacao;
+    try {
+      situacao = await nuvio.estadoDoCodigo(pedido);
+    } catch { continue; } // tenta outra vez daqui a pouco
+    if (situacao === 'pending') continue;
+    return situacao === 'approved' && !desistiu() ? nuvio.sessaoDoCodigo(pedido) : null; // ou expirado, ou cancelado
+  }
+  return null;
 }
 
 async function entrarNoNuvio() {
@@ -459,29 +438,16 @@ async function entrarNoNuvio() {
 
   let cancelado = false;
   cancelarLink = () => { cancelado = true; };
-  const limite = Date.now() + 5 * 60 * 1000;
-  while (!cancelado && Date.now() < limite) {
-    await esperar(pedido.intervalo);
-    if (cancelado) return;
-    let situacao;
-    try {
-      situacao = await nuvio.estadoDoCodigo(pedido);
-    } catch { continue; } // tenta outra vez daqui a pouco
-    if (situacao === 'pending') continue;
-    if (situacao !== 'approved') break; // expirado ou cancelado
-    let sessao;
-    try {
-      sessao = await nuvio.sessaoDoCodigo(pedido);
-    } catch {
-      mostrar('entrada');
-      erroEntrada('erro_ligacao', 'nuvio');
-      return;
-    }
-    return entrouNoNuvio(sessao);
+  let erro = 'erro_codigo';
+  try {
+    const sessao = await esperarConfirmacao(pedido, () => cancelado);
+    if (sessao) return entrouNoNuvio(sessao);
+  } catch {
+    erro = 'erro_ligacao';
   }
   if (!cancelado) {
     mostrar('entrada');
-    erroEntrada('erro_codigo', 'nuvio');
+    erroEntrada(erro, 'nuvio');
   }
 }
 
@@ -603,8 +569,7 @@ async function abrirPerfil(p) {
 // Ao sair, a sessão termina também no Nuvio (sem esperar pela resposta).
 async function terminarNuvio(s) {
   try {
-    const acesso = Date.now() < s.expira - 30 * 1000 ? s.acesso : (await nuvio.renovarSessao(s.renovar)).acesso;
-    await nuvio.terminarSessao(acesso);
+    await nuvio.comSessao(s, () => {}, nuvio.terminarSessao);
   } catch { /* fica a expirar sozinha */ }
 }
 
@@ -1481,57 +1446,151 @@ $('#filtro-genero').addEventListener('change', () => { lista.mostrados = 60; des
 $('#filtro-ano').addEventListener('change', () => { lista.mostrados = 60; desenharLista(); });
 $('#ver-mais').addEventListener('click', () => { lista.mostrados += 120; desenharLista(); });
 
-// ——— Instalar a extensão no Stremio ———
+// ——— Instalar a extensão ———
 
-// O link leva a língua do painel, por isso é feito de novo de cada vez.
-async function linkDaExtensao() {
-  if (estado.modo === 'demo') return t.lingua === 'pt' ? 'demo' : `demo-${t.lingua}`;
-  if (estado.modo === 'nuvio') throw new Error('a extensão é só para contas do Stremio');
-  const pedido = leStremio() ? { authKey: contas.stremio.authKey } : { cfg: estado.cfg };
-  const r = await fetch('/api/ligar', {
+async function aoServidor(rota, dados) {
+  const r = await fetch(`/api/${rota}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...pedido, fuso: FUSO, lingua: t.lingua }),
+    body: JSON.stringify(dados),
   });
-  if (!r.ok) throw new Error(String(r.status));
-  return (await r.json()).cfg;
+  if (!r.ok) throw Object.assign(new Error(String(r.status)), { estado: r.status });
+  return r.json();
+}
+const pedirLink = async (dados) => (await aoServidor('ligar', { ...dados, fuso: FUSO, lingua: t.lingua })).cfg;
+
+function lembrarLink(cfg, perfil = contas.nuvio.perfil) {
+  contas.nuvio.extensoes = { ...contas.nuvio.extensoes, [perfil]: cfg };
+  guardarContas();
 }
 
-async function instalar(botao) {
-  botao.disabled = true;
+// O link da extensão para a conta aberta. O do Stremio leva a língua do painel, por isso
+// faz-se de novo de cada vez. No Nuvio há um por perfil, que fica guardado com a conta (a
+// língua muda-se no servidor); se ainda não houver, ou já não servir, devolve null.
+async function linkDaExtensao(app) {
+  if (estado.modo === 'demo') return t.lingua === 'pt' ? 'demo' : `demo-${t.lingua}`;
+  if (estado.modo === 'extensao') return pedirLink({ cfg: estado.cfg });
+  if (app === 'stremio') return pedirLink({ authKey: contas.stremio.authKey });
+  const cfg = contas.nuvio.extensoes?.[contas.nuvio.perfil];
+  if (!cfg) return null;
   try {
-    const cfg = await linkDaExtensao();
-    const url = `${location.origin}/${cfg}/manifest.json`;
-    $('#instalar-url').value = url;
-    $('#instalar-abrir').href = url.replace(/^https?:\/\//, 'stremio://');
-    // O Stremio troca stremio:// por https://, que não existe num endereço local:
-    // aqui só serve copiar o link e colá-lo na pesquisa das extensões.
-    const local = location.protocol === 'http:';
-    $('#instalar-abrir').hidden = local;
-    $('#instalar-local').hidden = !local;
-    $('#instalar-cuidado').hidden = eDemo(cfg);
-    fecharConvite();
-    $('#janela-instalar').showModal();
+    return await pedirLink({ cfg });
+  } catch (e) {
+    if (e.estado !== 401 && e.estado !== 404) throw e;
+    lembrarLink(null);
+    return null;
+  }
+}
+
+const janelaInstalar = $('#janela-instalar');
+const codigoDaExtensao = () => nuvio.pedirCodigo('Pirate Stats (add-on)');
+
+async function instalar(app, botao) {
+  botao.disabled = true;
+  let cfg;
+  let codigo;
+  try {
+    cfg = await linkDaExtensao(app);
+    if (!cfg) codigo = await codigoDaExtensao();
   } catch {
     alert(t.erro_instalar);
+    return;
   } finally {
     botao.disabled = false;
   }
+  if (janelaInstalar.open) return; // carregou-se logo a seguir noutro botão, que respondeu primeiro
+  fecharConvite();
+  for (const el of janelaInstalar.querySelectorAll('[data-t]')) el.dataset.app = app;
+  aplicarTextos();
+  if (cfg) mostrarLink(app, cfg);
+  else ligarAoNuvio(codigo);
+  janelaInstalar.showModal();
 }
-for (const b of [$('#instalar'), $('#convite-instalar')]) b.addEventListener('click', () => instalar(b));
-$('#instalar-fechar').addEventListener('click', () => $('#janela-instalar').close());
+for (const b of document.querySelectorAll('[data-instalar]')) b.addEventListener('click', () => instalar(b.dataset.instalar, b));
+for (const b of janelaInstalar.querySelectorAll('[data-fechar]')) b.addEventListener('click', () => janelaInstalar.close());
+
+let vezDaJanela = 0; // muda quando ela se fecha: quem estava à espera do código desiste
+janelaInstalar.addEventListener('close', () => { vezDaJanela += 1; });
+
+// No Nuvio, a extensão tem uma sessão só dela: cada chave de renovar serve uma vez, e se
+// usasse a deste navegador, estragavam-na um ao outro. Confirma-se com outro código, e é o
+// servidor que fica com ela.
+async function ligarAoNuvio(codigo) {
+  const { perfil } = contas.nuvio;
+  const esta = vezDaJanela;
+  const desistiu = () => esta !== vezDaJanela;
+  $('#instalar-ligar').hidden = false;
+  $('#instalar-link').hidden = true;
+  let sessao = null;
+  try {
+    // O código dura uns minutos: se acabar com a janela aberta, mostra-se outro.
+    for (let vez = 0; vez < 3 && !sessao && !desistiu(); vez++) {
+      if (vez) codigo = await codigoDaExtensao();
+      $('#instalar-codigo').textContent = codigo.codigo;
+      $('#instalar-confirmar').href = codigo.link;
+      sessao = await esperarConfirmacao(codigo, desistiu);
+    }
+    if (sessao) {
+      const cfg = await pedirLink({ nuvio: { ...sessao, perfil } });
+      lembrarLink(cfg, perfil);
+      if (!desistiu()) mostrarLink('nuvio', cfg);
+    } else if (!desistiu()) janelaInstalar.close();
+  } catch {
+    if (sessao) terminarNuvio(sessao);
+    if (desistiu()) return;
+    janelaInstalar.close();
+    alert(t.erro_instalar);
+  }
+}
+
+let linkAberto = null;
+function mostrarLink(app, cfg) {
+  linkAberto = cfg;
+  $('#instalar-ligar').hidden = true;
+  $('#instalar-link').hidden = false;
+  const url = `${location.origin}/${cfg}/manifest.json`;
+  $('#instalar-url').value = url;
+  $('#instalar-abrir').href = url.replace(/^https?:/, `${app}:`);
+  // As aplicações trocam stremio:// e nuvio:// por https://, que não existe num endereço
+  // local: aqui só serve copiar o link. No Stremio, cola-se na pesquisa das extensões.
+  const local = location.protocol === 'http:';
+  $('#instalar-abrir').hidden = local;
+  $('#instalar-local').hidden = !local || app === 'nuvio';
+  $('#instalar-cuidado').hidden = eDemo(cfg);
+  $('#instalar-desligar').hidden = app !== 'nuvio';
+}
+
+// A do Nuvio pode desligar-se: a sessão dela termina e o servidor esquece-a.
+$('#instalar-desligar').addEventListener('click', async (evento) => {
+  const botao = evento.currentTarget;
+  if (!confirm(t.desligar_aviso)) return;
+  botao.disabled = true;
+  try {
+    await aoServidor('desligar', { cfg: linkAberto });
+  } catch {
+    alert(textosDe('nuvio').erro_ligacao);
+    return;
+  } finally {
+    botao.disabled = false;
+  }
+  janelaInstalar.close();
+  if (estado.modo !== 'extensao') {
+    lembrarLink(null);
+    return;
+  }
+  history.replaceState(null, '', '/'); // esta página lia o histórico por esse link
+  carregarContas();
+});
 
 // O convite para a instalar aparece ao fim de 2 minutos com o painel à vista (e nenhuma janela
-// aberta por cima). Depois de respondido, não volta a este navegador: fica o botão do rodapé.
-// Quem veio pelo "Configurar" da extensão já a tem.
+// aberta por cima). Trocar de conta esconde-o só enquanto a outra não abre; depois de respondido,
+// não volta a este navegador: fica o botão do rodapé. Quem veio pelo "Configurar" já a tem.
 const ESPERA_CONVITE = 120; // segundos
 let segundosNoPainel = 0;
 const contarTempo = setInterval(() => {
-  if (document.hidden || $('#instalar').hidden || estado.modo === 'stremio') return;
+  if (document.hidden || !aplicacoes().length || estado.modo === 'extensao') return;
   segundosNoPainel += 1;
-  if (segundosNoPainel < ESPERA_CONVITE || document.querySelector('dialog[open]')) return;
-  clearInterval(contarTempo);
-  $('#convite').hidden = false;
+  if (segundosNoPainel >= ESPERA_CONVITE && !document.querySelector('dialog[open]')) $('#convite').hidden = false;
 }, 1000);
 if (guardado.ler(CHAVE_CONVITE)) clearInterval(contarTempo);
 
@@ -1557,8 +1616,7 @@ $('#instalar-copiar').addEventListener('click', () => copiar($('#instalar-url'),
 
 function fazerLink() {
   const url = `${location.origin}/#${criarPartilha(ultimoLido, {
-    metas: ultimasMetas, fuso: FUSO, modo: estado.modo === 'stremio' ? 'conta' : estado.modo,
-    nome: $('#partilhar-nome').value,
+    metas: ultimasMetas, fuso: FUSO, modo: origem(), nome: $('#partilhar-nome').value,
   })}`;
   $('#partilhar-url').value = url;
   $('#partilhar-comprido').hidden = url.length <= LINK_COMPRIDO;
@@ -1693,9 +1751,9 @@ if (ePartilha(location.hash)) {
 } else if (pedeExemplo) {
   estado = { modo: 'demo', cfg: 'demo' };
   carregarDoServidor('demo');
-} else if (cfgDoStremio) {
-  estado = { modo: 'stremio', cfg: cfgDoStremio };
-  carregarDoServidor(cfgDoStremio);
+} else if (cfgDaExtensao) {
+  estado = { modo: 'extensao', conta: cfgDaExtensao.startsWith('nuvio-') ? 'nuvio' : 'stremio', cfg: cfgDaExtensao };
+  carregarDoServidor(cfgDaExtensao);
 } else {
   carregarContas();
 }

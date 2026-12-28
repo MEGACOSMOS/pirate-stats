@@ -1,7 +1,7 @@
 // Confirma que todas as línguas têm todos os textos (bun scripts/testar-linguas.mjs):
 // as mesmas chaves que o português, listas com o tamanho certo, e frases que
-// não saem com "undefined" nem "NaN".
-import { textos, LINGUAS, linguaDe } from '../public/textos.js';
+// não saem com "undefined" nem "NaN". As frases para o Nuvio só falam dele.
+import { textos, textosDoNuvio, comNome, LINGUAS, linguaDe } from '../public/textos.js';
 import { DE_OUTRO } from '../public/textos-partilha.js';
 
 const base = textos('pt');
@@ -62,6 +62,25 @@ for (const l of Object.keys(LINGUAS)) {
   }
   if (Object.keys(p).length !== Object.keys(DE_OUTRO.pt).length) falha(l, 'frases a mais na página partilhada');
 }
+
+// Quem usa o Nuvio só lê "Stremio" nas frases que falam das duas aplicações, ou que só
+// aparecem com uma conta do Stremio.
+const COM_STREMIO = new Set(['descricao_pagina', 'entrada_titulo', 'entrada_texto', 'privacidade', 't_nos_dois_nota',
+  'janela_local_html', 't_tempo', 'retro_nota_series', 'c_horas_desc']);
+const escritas = (v) => (typeof v === 'function' ? [v('3', '3', 1, 2), v('1', null, 2, 1)] : [v].flat());
+for (const l of Object.keys(LINGUAS)) {
+  const t = textos(l);
+  const n = textosDoNuvio(t);
+  if (textosDoNuvio(t) !== n) falha(l, 'as frases do Nuvio fazem-se de novo de cada vez');
+  for (const [chave, valor] of Object.entries(n)) {
+    if (FERRAMENTAS.has(chave)) continue;
+    const comStremio = escritas(valor).some((x) => /Stremio/i.test(x));
+    if (comStremio !== COM_STREMIO.has(chave)) falha(l, `"${chave}" ${comStremio ? 'ainda fala' : 'já não fala'} do Stremio a quem usa o Nuvio`);
+  }
+  if (!/Nuvio/.test(n.janela_se_nao) || !/→.*→/.test(n.janela_se_nao)) falha(l, 'falta o caminho para colar o link no Nuvio');
+  if (!t.entrada_texto.includes('Nuvio')) falha(l, 'a entrada não diz que a extensão também é do Nuvio');
+}
+if (comNome('ze Stremio', 'Nuvio') !== 'z Nuvio' || comNome('ze Stremio', 'Stremio / Nuvio') !== 'ze Stremio / Nuvio') falha('pl', '"ze Stremio" e "z Nuvio"');
 
 // Reconhecer a língua do navegador.
 for (const [etiqueta, esperado] of [['pt-BR', 'br'], ['pt-PT', 'pt'], ['pt', 'pt'], ['de-AT', 'de'], ['nl-BE', 'nl'], ['pl', 'pl'], ['tr-TR', 'tr'], ['ru-RU', 'pt']]) {

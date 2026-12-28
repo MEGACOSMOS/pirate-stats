@@ -12,6 +12,15 @@ routes = [
   { pattern = "stremiostats.stream", custom_domain = true }
 ]
 
+# A sessão de cada extensão do Nuvio (src/sessao-nuvio.js).
+[[durable_objects.bindings]]
+name = "SESSOES_NUVIO"
+class_name = "SessaoNuvio"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SessaoNuvio"]
+
 # As letras (Inter) que o resvg usa para desenhar os cartões em PNG.
 [[rules]]
 type = "Data"

@@ -1,27 +1,32 @@
-// A extensão para o Stremio (e o servidor do painel).
+// A extensão para o Stremio e para o Nuvio (e o servidor do painel).
 //
-// O Stremio não diz às extensões quem é o utilizador, por isso o link de
-// instalação leva consigo a chave de sessão do Stremio, cifrada com o SEGREDO
-// deste Worker: quem visse o link não ficava com acesso à conta, só às
-// estatísticas. Leva também o fuso horário, a língua escolhida no painel e se
-// conta os filmes revistos.
+// As aplicações não dizem às extensões quem é o utilizador, por isso é o link de
+// instalação que o diz, cifrado com o SEGREDO deste Worker. No Stremio leva a
+// chave da sessão, o fuso horário e a língua escolhida no painel: quem visse o
+// link não ficava com acesso à conta, só às estatísticas. No Nuvio, que troca de
+// chave cada vez que ela é usada, leva o segredo que abre a sessão guardada em
+// sessao-nuvio.js.
 //
 //   /manifest.json                       extensão por configurar
 //   /<cfg>/manifest.json                 extensão de uma pessoa
 //   /<cfg>/catalog/movie/<id>[/<extra>].json
 //   /<cfg>/meta/movie/mvest:<cartão>.json
 //   /<cfg>/biblioteca.json               filmes e séries da biblioteca, para o painel
-//   /<cfg>/configure                     o painel (botão "Configurar" do Stremio)
-//   /api/ligar                           cria o <cfg> (a partir da chave de sessão ou de outro <cfg>)
+//   /<cfg>/configure                     o painel (botão "Configurar" da extensão)
+//   /api/ligar                           cria o <cfg> (a partir de uma sessão ou de outro <cfg>)
+//   /api/desligar                        apaga a sessão guardada de uma extensão do Nuvio
 //   /cartao.png (e /cartao.svg)          capa dos cartões de estatísticas
 //   /capa/<id do IMDb>                   capa de um filme, para a imagem da retrospetiva
 //
+// Os <cfg> do Nuvio começam por "nuvio-", para o painel saber de que conta são.
 // <cfg> = "demo" (ou "demo-en", "demo-fr"…) usa a biblioteca de exemplo em src/demo.json.
 
 import DEMO from './demo.json';
-import { lerBiblioteca, lerSeries, resumoSeries, acertarVezes, acertarEpisodios, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
-import { textos, linguaDe, codigoLingua, LINGUAS } from '../public/textos.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, resumoSeries, acertarVezes, acertarEpisodios, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
+import { textos, textosDoNuvio, linguaDe, codigoLingua, LINGUAS } from '../public/textos.js';
 import { svgCartao } from './cartao.js';
+import { chaveDe, cifrar, decifrar } from './cifra.js';
+import { naSessao, segredoNovo } from './sessao-nuvio.js';
 import { Resvg, initWasm } from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
 import inter400 from './fontes/inter-400.ttf';
@@ -32,12 +37,15 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.10.0';
+export { SessaoNuvio } from './sessao-nuvio.js';
+
+const VERSAO = '1.11.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
 const MAX_FILMES = 30;
 const MAX_SERIES = 10; // com todos os episódios, são muito maiores
+const DO_NUVIO = 'nuvio-';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -85,47 +93,47 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   if (partes[0] === 'cartao.png') return cartaoPng(pedido, url, contexto);
   if (partes[0] === 'capa' && /^tt\d+$/.test(partes[1] || '')) return capaFilme(pedido, partes[1], contexto);
   if (partes[0] === 'configure') return painel(env, origem);
-  if (partes[0] === 'api' && partes[1] === 'ligar' && pedido.method === 'POST') {
-    const { authKey, cfg: outro, fuso, lingua } = await pedido.json().catch(() => ({}));
-    // Mudar a língua de um link que já existe (painel aberto a partir do Stremio).
-    const antigo = typeof outro === 'string' ? await lerCfg(env, outro) : null;
-    const chaveSessao = typeof authKey === 'string' && authKey ? authKey : antigo?.k;
-    if (!chaveSessao) return json({ erro: 'pedido' }, { estado: 400 });
-    await biblioteca(chaveSessao); // confirma que a sessão é válida antes de dar um link
-    const dados = { k: chaveSessao, f: fuso || antigo?.f, l: lingua in LINGUAS ? lingua : antigo?.l };
-    return json({ cfg: await cifrar(env, dados) });
+  if (partes[0] === 'api' && pedido.method === 'POST') {
+    const corpo = await pedido.json().catch(() => null) || {};
+    if (partes[1] === 'ligar') return ligar(env, corpo);
+    if (partes[1] === 'desligar') return desligar(env, corpo);
   }
 
   if (partes.length < 2) return new Response('Não encontrado', { status: 404, headers: CORS });
   const [cfgTexto, recurso] = partes;
   const cfg = await lerCfg(env, cfgTexto);
   if (!cfg) return json({ erro: 'link' }, { estado: 404 });
-  const base = `${origem}/${encodeURIComponent(cfgTexto)}`;
-  const t = textos(cfg.l || 'pt');
-
-  if (recurso === 'manifest.json') return json(manifesto(origem, cfg, t), { cache: 3600 });
   if (recurso === 'configure') return painel(env, origem);
+  const base = `${origem}/${encodeURIComponent(cfgTexto)}`;
+  // A língua do link, ou a que está guardada com a sessão (no Nuvio muda-se sem mudar o link).
+  const frases = (lingua) => (cfg.n ? textosDoNuvio(textos(lingua || cfg.l || 'pt')) : textos(cfg.l || 'pt'));
 
-  let itens;
+  if (recurso === 'manifest.json') {
+    if (!cfg.n) return json(manifesto(origem, cfg, frases()), { cache: 3600 });
+    const definicoes = await naSessao(env, cfg.n, 'definicoes');
+    return json(manifesto(origem, cfg, frases(definicoes?.lingua)), { cache: 300 });
+  }
+
+  let conta;
   try {
-    itens = cfg.demo ? DEMO : await biblioteca(cfg.k);
+    conta = await lerConta(env, cfg);
   } catch (erro) {
     if (!(erro instanceof SessaoInvalida)) throw erro;
-    if (recurso === 'catalog') return json({ metas: [cartaoSessao(origem, t)], cacheMaxAge: 60 });
-    if (recurso === 'meta') return json({ meta: cartaoSessao(origem, t) });
+    const cartao = cartaoSessao(origem, frases(), !!cfg.n);
+    if (recurso === 'catalog') return json({ metas: [cartao], cacheMaxAge: 60 });
+    if (recurso === 'meta') return json({ meta: cartao });
     throw erro;
   }
 
-  if (recurso === 'biblioteca.json') {
-    return json({ itens: itens.filter((i) => i && ['movie', 'series', 'anime'].includes(i.type)), demo: !!cfg.demo, lingua: cfg.l || null });
-  }
+  if (recurso === 'biblioteca.json') return json(conta.paraOPainel);
 
-  const { vistos } = lerBiblioteca(itens);
-  const fuso = cfg.f || 'Europe/Lisbon';
+  const t = frases(conta.lingua);
+  const { vistos } = lerBiblioteca(conta.itens);
+  const fuso = conta.fuso || 'Europe/Lisbon';
   const osCartoes = async () => {
-    const series = await lerSeries(itens);
+    const series = await conta.series();
     await confirmarNoCinemeta(vistos, series);
-    return cartoes(vistos, series, fuso, origem, base, t);
+    return cartoes(vistos, series, fuso, origem, base, t, !!cfg.n);
   };
 
   if (recurso === 'catalog') {
@@ -159,11 +167,63 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   return new Response('Não encontrado', { status: 404, headers: CORS });
 }
 
-// ——— Stremio ———
+// ——— Ligar uma conta à extensão ———
+
+// Cria um link: com a chave do Stremio, com uma sessão do Nuvio feita só para a extensão, ou
+// a partir de um link que já existe, para lhe mudar a língua (que no Nuvio fica o mesmo).
+async function ligar(env, { authKey, nuvio, cfg: outro, fuso, lingua }) {
+  const texto = (x, tamanho) => typeof x === 'string' && x !== '' && x.length <= tamanho;
+  const antigo = typeof outro === 'string' ? await lerCfg(env, outro) : null;
+  const f = texto(fuso, 64) ? fuso : antigo?.f;
+  const l = Object.hasOwn(LINGUAS, lingua) ? lingua : null;
+  if (antigo?.n) {
+    if (!await naSessao(env, antigo.n, 'mudar', { fuso: f, lingua: l })) throw new SessaoInvalida('Nuvio');
+    return json({ cfg: outro });
+  }
+  if (nuvio) {
+    const { acesso, renovar, expira, perfil } = nuvio;
+    if (!texto(acesso, 8192) || !texto(renovar, 8192) || !Number.isInteger(perfil)) return json({ erro: 'pedido' }, { estado: 400 });
+    const n = segredoNovo();
+    // O relógio do navegador pode estar adiantado; a chave de acesso do Nuvio dura no máximo 2 horas.
+    const sessao = { acesso, renovar, expira: Math.min(Number(expira) || 0, Date.now() + 2 * 3600 * 1000) };
+    if (!await naSessao(env, n, 'criar', { sessao, perfil, fuso: f, lingua: l })) throw new SessaoInvalida('Nuvio');
+    return json({ cfg: DO_NUVIO + await cifrar(await chave(env), { n, l }) });
+  }
+  const chaveSessao = texto(authKey, 8192) ? authKey : antigo?.k;
+  if (!chaveSessao) return json({ erro: 'pedido' }, { estado: 400 });
+  await biblioteca(chaveSessao); // confirma que a sessão é válida antes de dar um link
+  return json({ cfg: await cifrar(await chave(env), { k: chaveSessao, f, l: l || antigo?.l }) });
+}
+
+async function desligar(env, { cfg: texto }) {
+  const cfg = typeof texto === 'string' ? await lerCfg(env, texto) : null;
+  if (!cfg?.n) return json({ erro: 'link' }, { estado: 404 });
+  await naSessao(env, cfg.n, 'desligar');
+  return json({ desligada: true });
+}
+
+// O histórico da conta de um link: os itens (com a forma dos do Stremio) e as séries já
+// lidas, para os cartões, e o que o painel recebe quando é aberto a partir da extensão.
+async function lerConta(env, cfg) {
+  if (cfg.n) {
+    const h = await naSessao(env, cfg.n, 'historico');
+    if (!h) throw new SessaoInvalida('Nuvio');
+    const { filmes, series, emCurso, fuso, lingua } = h;
+    return { itens: filmes, series: () => lerSeriesComDatas(series), fuso, lingua, paraOPainel: { filmes, series, emCurso, lingua } };
+  }
+  const itens = cfg.demo ? DEMO : await biblioteca(cfg.k);
+  return {
+    itens, series: () => lerSeries(itens), fuso: cfg.f, lingua: cfg.l,
+    paraOPainel: { itens: itens.filter((i) => i && ['movie', 'series', 'anime'].includes(i.type)), demo: !!cfg.demo, lingua: cfg.l || null },
+  };
+}
+
+// ——— O que a aplicação recebe ———
 
 function manifesto(origem, cfg, t) {
   const m = {
-    id: 'community.estatisticas.filmes',
+    // Com o mesmo id, o Nuvio só mostrava as filas de uma delas a quem lá tivesse as duas.
+    id: cfg?.n ? 'community.estatisticas.filmes.nuvio' : 'community.estatisticas.filmes',
     version: VERSAO,
     name: t.ext_nome,
     description: t.ext_descricao,
@@ -174,18 +234,21 @@ function manifesto(origem, cfg, t) {
     idPrefixes: [PREFIXO],
     catalogs: [],
     behaviorHints: { configurable: true, configurationRequired: !cfg },
+  };
+  if (!cfg?.n) {
     // Prova de que a extensão é nossa, para o catálogo stremio-addons.net (é pública por natureza).
-    stremioAddonsConfig: {
+    m.stremioAddonsConfig = {
       issuer: 'https://stremio-addons.net',
       signature: 'eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..c0x2U26oGjVnLs_3Ny1nAA.xQs5lxW39N-yaVnwXztEzf-YW88dT3xKOK2npODairk2L5N5X3ow6wvOc3wGKfXZbBaWouDFVqE5dfuCdAVtYBdYdIMhV6ne7WyGw-qg7plN-sgLhmD6ebhXUc3RcdVR.iN4eFKY5xV4z_R83LJlL_A',
-    },
-  };
+    };
+  }
   if (cfg) {
     m.catalogs = [
       { type: 'movie', id: 'mv-estatisticas', name: t.cat_estatisticas },
       {
         type: 'movie', id: 'mv-vistos', name: t.cat_vistos,
-        extra: [{ name: 'genre', options: t.ordens, isRequired: false }, { name: 'skip', isRequired: false }],
+        // O Nuvio não diz quantas vezes se viu cada filme: lá não há "Mais revistos".
+        extra: [{ name: 'genre', options: cfg.n ? t.ordens.filter((_, i) => i !== MAIS_REVISTOS) : t.ordens, isRequired: false }, { name: 'skip', isRequired: false }],
         extraSupported: ['genre', 'skip'],
       },
     ];
@@ -194,12 +257,13 @@ function manifesto(origem, cfg, t) {
   return m;
 }
 
-// O Stremio devolve o texto da opção escolhida em "Descobrir".
+// A aplicação devolve o texto da opção escolhida em "Descobrir".
+const MAIS_REVISTOS = 2;
 function ordenar(vistos, ordem, t) {
   const lista = [...vistos];
   const qual = t.ordens.indexOf(ordem);
   if (qual === 1) return lista.sort(maisAntigo);
-  if (qual === 2) return lista.sort((a, b) => b.vezes - a.vezes || maisRecente(a, b));
+  if (qual === MAIS_REVISTOS) return lista.sort((a, b) => b.vezes - a.vezes || maisRecente(a, b));
   if (qual === 3) return lista.sort((a, b) => a.nome.localeCompare(b.nome, t.local));
   return lista; // já vêm do mais recente para o mais antigo
 }
@@ -210,8 +274,12 @@ const linhas = (itens) => itens.map((x) => `• ${x}`).join('\n');
 const barra = (n, max) => '█'.repeat(Math.max(n ? 1 : 0, Math.round((n / (max || 1)) * 12)));
 const maiuscula = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
+// O Nuvio não mostra os links da página de um título: o texto acaba com o endereço do painel,
+// em vez da frase sobre o link.
+const comEndereco = (texto, origem) => `${texto.split('\n\n')[0]}\n\n${new URL(origem).host}`;
+
 // Os "filmes" falsos que aparecem na fila "As minhas estatísticas".
-function cartoes(vistos, series, fuso, origem, base, t) {
+function cartoes(vistos, series, fuso, origem, base, t, noNuvio) {
   const r = resumoBase(vistos, { fuso });
   const rs = resumoSeries(series);
   const painelUrl = `${base}/configure`;
@@ -236,7 +304,7 @@ function cartoes(vistos, series, fuso, origem, base, t) {
   }
   const cartaoPainel = () => {
     const [rotulo, valor, sub, nome, desc] = t.c_painel;
-    cartao('painel', rotulo, valor, sub, nome, desc);
+    cartao('painel', rotulo, valor, sub, nome, noNuvio ? comEndereco(desc, origem) : desc);
   };
   const cartaoEpisodios = () => {
     if (!rs.episodios) return;
@@ -315,11 +383,11 @@ function cartoes(vistos, series, fuso, origem, base, t) {
   return lista;
 }
 
-function cartaoSessao(origem, t) {
+function cartaoSessao(origem, t, noNuvio) {
   const [rotulo, valor, sub, nome, desc, link] = t.c_sessao;
   const capa = `${origem}/cartao.png?${new URLSearchParams({ r: rotulo, v: valor, s: sub, c: '0', m: t.marca_cartao })}`;
   return {
-    id: `${PREFIXO}sessao`, type: 'movie', name: nome, poster: capa, posterShape: 'poster', description: desc,
+    id: `${PREFIXO}sessao`, type: 'movie', name: nome, poster: capa, posterShape: 'poster', description: noNuvio ? comEndereco(desc, origem) : desc,
     links: [{ name: link, category: t.link_categoria, url: `${origem}/` }],
   };
 }
@@ -415,28 +483,16 @@ function painel(env, origem) {
   return env.ASSETS.fetch(new Request(`${origem}/`));
 }
 
-// ——— Cifrar a chave de sessão dentro do link ———
+// ——— O que vai dentro do link ———
+//
+// Stremio: { k: a chave da sessão, f: o fuso, l: a língua }. Nuvio: { n: o segredo da sessão
+// guardada, l: a língua em que foi criado }.
 
 let chaveCache = null;
 async function chave(env) {
   if (!env.SEGREDO) throw new Error('Falta o SEGREDO (wrangler secret put SEGREDO)');
-  if (!chaveCache) {
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.SEGREDO));
-    chaveCache = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  }
+  chaveCache ??= await chaveDe(env.SEGREDO);
   return chaveCache;
-}
-
-const paraBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const deBase64 = (texto) => Uint8Array.from(atob(texto.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-
-async function cifrar(env, dados) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const cifrado = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await chave(env), new TextEncoder().encode(JSON.stringify(dados))));
-  const tudo = new Uint8Array(iv.length + cifrado.length);
-  tudo.set(iv);
-  tudo.set(cifrado, iv.length);
-  return paraBase64(tudo);
 }
 
 async function lerCfg(env, texto) {
@@ -444,9 +500,7 @@ async function lerCfg(env, texto) {
   if (demo) return { demo: true, f: 'Europe/Lisbon', l: linguaDe(demo[1] || 'pt') };
   if (!/^[A-Za-z0-9_-]{40,}$/.test(texto)) return null;
   try {
-    const tudo = deBase64(texto);
-    const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: tudo.slice(0, 12) }, await chave(env), tudo.slice(12));
-    return JSON.parse(new TextDecoder().decode(claro));
+    return await decifrar(await chave(env), texto.startsWith(DO_NUVIO) ? texto.slice(DO_NUVIO.length) : texto);
   } catch {
     return null;
   }

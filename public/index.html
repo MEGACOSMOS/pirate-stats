@@ -28,7 +28,7 @@
     <section class="entrada" id="vista-entrada" hidden>
       <h1 data-t="entrada_titulo">Tudo o que já viste no Stremio ou no Nuvio, em números.</h1>
       <p data-t="entrada_texto">Quantos filmes e episódios, quantas horas, os teus géneros, realizadores e atores preferidos, os dias e as horas
-        em que mais vês — e uma extensão que põe tudo isto dentro do próprio Stremio.</p>
+        em que mais vês — e uma extensão que põe tudo isto dentro do Stremio ou do Nuvio.</p>
 
       <!-- data-app="nuvio": o mesmo texto do Stremio, com o nome do Nuvio (painel.js). -->
       <div class="caixa" id="caixa-entrar">
@@ -225,7 +225,9 @@
   </main>
 
   <footer>
-    <button class="botao fantasma" id="instalar" type="button" hidden data-t="instalar">Instalar no Stremio</button>
+    <!-- A extensão da conta que está à vista (ou as duas). -->
+    <button class="botao fantasma" type="button" data-instalar="stremio" hidden data-t="instalar" data-app="stremio">Instalar no Stremio</button>
+    <button class="botao fantasma" type="button" data-instalar="nuvio" hidden data-t="instalar" data-app="nuvio">Instalar no Nuvio</button>
     <p data-t="rodape">Dados do teu Stremio, do Cinemeta e da Wikidata; fotografias da Wikipédia. Esta página não é do Stremio.</p>
   </footer>
 
@@ -237,7 +239,8 @@
       <p id="convite-texto" data-t="convite_texto">Com a extensão, as tuas estatísticas e os filmes que já viste aparecem na página inicial do Stremio.</p>
     </div>
     <div class="acoes">
-      <button class="botao" id="convite-instalar" type="button" data-t="instalar">Instalar no Stremio</button>
+      <button class="botao" type="button" data-instalar="stremio" data-t="instalar" data-app="stremio">Instalar no Stremio</button>
+      <button class="botao" type="button" data-instalar="nuvio" data-t="instalar" data-app="nuvio">Instalar no Nuvio</button>
       <button class="botao fantasma" id="convite-fechar" type="button" data-t="agora_nao">Agora não</button>
     </div>
   </div>
@@ -289,19 +292,38 @@
     <p class="pequeno" data-t="part_nota">Não dá acesso à tua conta. Os dados vão dentro do próprio link e não ficam guardados no servidor: por isso, o link não se atualiza e, depois de enviado, não dá para o anular.</p>
   </dialog>
 
-  <dialog id="janela-instalar">
-    <h2 data-t="janela_titulo">Instalar no Stremio</h2>
-    <p data-t="janela_texto_html">A extensão junta à página inicial do Stremio duas filas: <strong>As minhas estatísticas</strong> e
-      <strong>Filmes que já vi</strong>. O botão “Configurar” da extensão traz-te de volta a este painel.</p>
-    <p id="instalar-local" hidden data-t="janela_local_html"><strong>Neste computador:</strong> carrega em “Copiar”, abre as extensões do Stremio
-      (o ícone da peça de puzzle) e cola o link na caixa de pesquisa, no topo.</p>
-    <div class="acoes">
-      <a class="botao" id="instalar-abrir" href="#" data-t="abrir_no_stremio">Abrir no Stremio</a>
-      <button class="botao fantasma" id="instalar-fechar" data-t="fechar">Fechar</button>
+  <!-- data-app, para a aplicação escolhida, é o painel.js que o põe. -->
+  <dialog id="janela-instalar" aria-labelledby="instalar-titulo">
+    <h2 id="instalar-titulo" data-t="janela_titulo">Instalar no Stremio</h2>
+    <!-- No Nuvio, da primeira vez: confirmar, com um código, a sessão da extensão. -->
+    <div id="instalar-ligar" hidden>
+      <p data-t="janela_ligar_nuvio">A extensão precisa de uma ligação só dela ao teu Nuvio. A chave fica no nosso servidor, cifrada: só o link da extensão a consegue abrir.</p>
+      <ol class="passos">
+        <li data-t="passo1">Abre a página de confirmação do Nuvio (entra na tua conta se ele pedir).</li>
+        <li data-t="passo2">Confirma que o código é este:</li>
+      </ol>
+      <div class="codigo" id="instalar-codigo">····</div>
+      <div class="acoes">
+        <a class="botao" id="instalar-confirmar" href="#" target="_blank" rel="noopener noreferrer" data-t="abrir_confirmacao">Abrir a página de confirmação</a>
+        <button class="botao fantasma" type="button" data-fechar data-t="cancelar">Cancelar</button>
+      </div>
+      <div class="espera"><span class="roda" aria-hidden="true"></span><span data-t="a_espera">À espera da confirmação… esta página continua sozinha.</span></div>
     </div>
-    <p class="pequeno" data-t="janela_se_nao">Se o botão não abrir o Stremio, copia este link e cola-o na pesquisa da página de extensões do Stremio:</p>
-    <div class="link-copiar"><input id="instalar-url" readonly data-t-aria="link_aria" aria-label="Link da extensão"><button class="botao fantasma" id="instalar-copiar" data-t="copiar">Copiar</button></div>
-    <p class="cuidado" id="instalar-cuidado" data-t="cuidado">Este link é só teu: dá para ver o teu histórico. Não o partilhes.</p>
+    <!-- O link, já feito. -->
+    <div id="instalar-link">
+      <p data-t="janela_texto_html">A extensão junta à página inicial do Stremio duas filas: <strong>As minhas estatísticas</strong> e
+        <strong>Filmes que já vi</strong>. O botão “Configurar” da extensão traz-te de volta a este painel.</p>
+      <p id="instalar-local" hidden data-t="janela_local_html"><strong>Neste computador:</strong> carrega em “Copiar”, abre as extensões do Stremio
+        (o ícone da peça de puzzle) e cola o link na caixa de pesquisa, no topo.</p>
+      <div class="acoes">
+        <a class="botao" id="instalar-abrir" href="#" data-t="abrir_no_stremio">Abrir no Stremio</a>
+        <button class="botao fantasma" type="button" data-fechar data-t="fechar">Fechar</button>
+      </div>
+      <p class="pequeno" data-t="janela_se_nao">Se o botão não abrir o Stremio, copia este link e cola-o na pesquisa da página de extensões do Stremio:</p>
+      <div class="link-copiar"><input id="instalar-url" readonly data-t-aria="link_aria" aria-label="Link da extensão"><button class="botao fantasma" id="instalar-copiar" type="button" data-t="copiar">Copiar</button></div>
+      <p class="cuidado" id="instalar-cuidado" data-t="cuidado">Este link é só teu: dá para ver o teu histórico. Não o partilhes.</p>
+      <button class="botao fantasma" id="instalar-desligar" type="button" hidden data-t="desligar">Desligar a extensão</button>
+    </div>
   </dialog>
 </body>
 </html>
