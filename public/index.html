@@ -124,9 +124,8 @@
 
       <!-- A retrospetiva do ano (dezembro e janeiro): abre a janela #janela-retro. -->
       <button type="button" class="faixa-retro" id="faixa-retro" hidden>
-        <span class="faixa-ano" id="faixa-ano" aria-hidden="true"></span>
-        <span class="faixa-texto"><strong id="faixa-titulo"></strong><span id="faixa-sub"></span></span>
-        <span class="faixa-capas" id="faixa-capas" aria-hidden="true"></span>
+        <span class="faixa-ano" id="faixa-ano"></span>
+        <span class="faixa-texto"><strong>Pirate Rewind</strong><span id="faixa-sub" data-t="retro_faixa_sub">Descobre que tipo de pirata és!</span></span>
         <span class="faixa-ir" aria-hidden="true">→</span>
       </button>
 
@@ -140,19 +139,19 @@
 
       <div class="grelha">
         <article class="cartao">
-          <div class="cabeca"><div><h2 data-t="g_destaques">Destaques</h2></div></div>
+          <div class="cabeca"><div><h2 data-t="g_destaques">Cinema</h2></div></div>
           <div class="destaques" id="destaques"></div>
         </article>
 
         <article class="cartao" id="cartao-series" hidden>
-          <div class="cabeca"><div><h2 data-t="g_series">As séries que mais viste</h2><p id="t-series"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_series">Séries mais vistas</h2><p id="t-series"></p></div></div>
           <div class="filmes" id="series"></div>
           <div class="mais"><button class="botao fantasma" id="ver-mais-series" hidden data-t="ver_mais">Mostrar mais</button></div>
         </article>
 
         <article class="cartao">
           <div class="cabeca">
-            <div><h2 data-t="g_tempo">Filmes ao longo do tempo</h2><p id="t-tempo"></p></div>
+            <div><h2 data-t="g_tempo">Ao longo do tempo</h2><span class="tag" id="tag-tempo"></span><p id="t-tempo"></p></div>
             <div class="segmentos" role="group" data-t-aria="agrupar" aria-label="Agrupar por">
               <button type="button" data-tempo="mes" aria-pressed="true" data-t="por_mes">Por mês</button>
               <button type="button" data-tempo="ano" aria-pressed="false" data-t="por_ano">Por ano</button>
@@ -162,38 +161,38 @@
         </article>
 
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_generos">Géneros</h2><p data-t="g_generos_sub">Um filme pode ter vários géneros.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_generos">Géneros</h2><span class="tag" id="tag-generos"></span><p data-t="g_generos_sub">Um filme ou uma série pode ter vários géneros.</p></div></div>
           <div id="g-generos"></div>
         </article>
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_decadas">Décadas de estreia</h2><p data-t="g_decadas_sub">Em que época foram feitos os filmes que vês.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_decadas">Décadas de estreia</h2><span class="tag" id="tag-decadas"></span><p data-t="g_decadas_sub">Quando estrearam os filmes e as séries.</p></div></div>
           <div id="g-decadas"></div>
         </article>
 
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_dias">Dias da semana</h2><p id="t-dias"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_dias">Dias da semana</h2><span class="tag" id="tag-dias"></span><p id="t-dias"></p></div></div>
           <div id="g-dias"></div>
         </article>
         <article class="cartao metade">
-          <div class="cabeca"><div><h2 data-t="g_horas">Horas do dia</h2><p id="t-horas"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_horas">Horas do dia</h2><span class="tag" id="tag-horas"></span><p id="t-horas"></p></div></div>
           <div id="g-horas"></div>
         </article>
 
         <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_realizadores">Realizadores</h2><p data-t="g_realizadores_sub">Os que mais viste.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_realizadores">Realizadores</h2><span class="tag" id="tag-realizadores"></span><p data-t="g_realizadores_sub">Os que mais viste.</p></div></div>
           <div id="g-realizadores"></div>
         </article>
         <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_atores">Atores</h2><p data-t="g_atores_sub">Entre os principais de cada filme.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_atores">Atores</h2><span class="tag" id="tag-atores"></span><p data-t="g_atores_sub">Entre os principais de cada filme e série.</p></div></div>
           <div id="g-atores"></div>
         </article>
         <article class="cartao terco">
-          <div class="cabeca"><div><h2 data-t="g_paises">Países</h2><p data-t="g_paises_sub">De onde vêm os filmes.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_paises">Países</h2><span class="tag" id="tag-paises"></span><p data-t="g_paises_sub">De onde vêm os filmes e as séries.</p></div></div>
           <div id="g-paises"></div>
         </article>
 
         <article class="cartao" id="cartao-meio" hidden>
-          <div class="cabeca"><div><h2 data-t="g_meio">Ficaram a meio</h2><p data-t="g_meio_sub">Filmes que começaste e ainda não acabaste.</p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_meio">Ficaram a meio</h2><span class="tag" id="tag-meio"></span><p data-t="g_meio_sub">Filmes que começaste e ainda não acabaste.</p></div></div>
           <div class="filmes" id="meio"></div>
         </article>
 
@@ -220,16 +219,18 @@
     </section>
   </main>
 
-  <footer data-t="rodape">Dados do teu Stremio e do Cinemeta. Esta página não é do Stremio.</footer>
+  <footer data-t="rodape">Dados do teu Stremio e do Cinemeta; fotografias da Wikipédia. Esta página não é do Stremio.</footer>
 
   <div id="dica" role="tooltip" hidden></div>
 
-  <!-- Todos os filmes de uma barra de um gráfico -->
+  <!-- Todos os filmes e séries de uma barra de um gráfico, ou de uma pessoa (com a cara e o perfil dela) -->
   <dialog id="janela-filmes" class="pagina" aria-labelledby="pagina-titulo">
     <div class="pagina-topo">
       <button class="botao fantasma" id="pagina-voltar" type="button"><span aria-hidden="true">←</span> <span data-t="voltar">Voltar</span></button>
-      <div>
+      <div id="pagina-cara" hidden></div>
+      <div class="pagina-texto">
         <h2 id="pagina-titulo"></h2>
+        <p id="pagina-perfil" hidden></p>
         <p id="pagina-sub" class="mudo"></p>
       </div>
     </div>
@@ -255,7 +256,6 @@
     <p class="cuidado" id="partilhar-comprido" hidden data-t="part_comprido">O teu histórico é grande e o link ficou comprido: algumas aplicações, como o Discord, podem não o aceitar.</p>
     <div class="acoes">
       <button class="botao" id="partilhar-enviar" type="button" hidden data-t="part_enviar">Enviar</button>
-      <a class="botao fantasma" id="partilhar-ver" href="#" target="_blank" rel="noopener" data-t="part_ver">Ver como fica</a>
       <button class="botao fantasma" id="partilhar-fechar" type="button" data-t="fechar">Fechar</button>
     </div>
     <p class="pequeno" data-t="part_nota">Não dá acesso à tua conta. Os dados vão dentro do próprio link e não ficam guardados no servidor: por isso, o link não se atualiza e, depois de enviado, não dá para o anular.</p>

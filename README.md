@@ -33,26 +33,31 @@ many in only one. Clicking a movie opens it in the app you watched it on — the
 
 **In the dashboard** (in any web browser, for Stremio, Nuvio or both)
 
-- **Your year in review** — every December (and through January), a banner at the top opens a short story of your
+- **Pirate Rewind** — every December (and through January), a banner at the top opens a short story of your
   year, one simple screen at a time: how many movies and episodes you watched, and the hours; your most-watched
-  genre; your most-watched movie (if you watched any more than once); your most-watched series; what kind of viewer
-  you are (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can
+  genre; your most-watched movie (if you watched any more than once); your most-watched series; your pirate
+  profile (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can
   **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
-- **The headline numbers** — movies and episodes watched, side by side; hours of movies, number of series, movies this
-  year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
+- **The headline numbers** — movies and episodes watched, side by side; hours of movies, number of series, what you
+  watched this year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
   how many movies are in both.
-- **Highlights** — best and worst rated, the longest, the shortest, the oldest, the one you rewatched most.
-- **Your series**, with the number of episodes you've watched of each.
-- **Movies over time** — by month (last two years) or by year.
-- **Genres, release decades, days of the week and times of day**, for movies.
-- **The directors, actors and countries** that show up most in what you watch.
+- **Movies** — the one you watched most (if you watched any more than once), best and worst rated, the longest, the
+  shortest, the oldest.
+- **Most-watched series**, with the number of episodes you've watched of each.
+- **Over time** — by month (last two years) or by year.
+- **Genres, release decades, days of the week and times of day.**
+- **The directors, actors and countries** that show up most in what you watch. Directors and actors have their photo;
+  click one to see who they are, their Wikipedia page and everything of theirs you've watched.
 - **Movies you left halfway.**
 - **The full list of your movies**, with posters, search, filters by genre and by the year you watched them,
   several sort orders, and a button to **download everything as an Excel file**.
 - **Share my page** — the **Share** button makes a link that shows your dashboard, as it is that day, to anyone who opens
   it, with or without your name on it. The link gives no access to your account (see [Privacy](#privacy)).
 
-Every chart in the dashboard has hover tooltips (listing the movies), and **clicking any bar opens a page with all of its movies** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
+The charts mix movies and series, and **each series counts as one title** however many episodes you've watched. A label
+on every card says whether it's about movies, series or both.
+
+Every chart in the dashboard has hover tooltips (listing the titles), and **clicking any bar opens a page with everything in it** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
 ![Charts for genres, decades, days, times of day, directors, actors and countries](docs/charts.jpg)
 
@@ -95,24 +100,28 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
   if you leave it there; no session keys, and not the movies you left halfway. Because nothing is stored, a link doesn't
   update itself and can't be revoked once sent: anyone who has it can open it.
+- **Photos of directors and actors** come from Wikipedia: your browser asks it for the up to 16 names shown on the
+  dashboard, and nothing else — not which movies you watched, nor who you are. As with any website, it sees your IP address.
 - No database, no logs: none of your history is stored on the server.
 
 ## Limitations
 
 **Both apps**
 
-- **Series are counted in episodes**: each different episode counts once, however many times you've watched it. Series
-  have their own card and count towards the year in review; the charts, highlights and the Excel file are about movies.
+- **Series are counted in episodes**: each different episode counts once, however many times you've watched it. In the
+  charts, each series counts as one title, on the date you last watched it. The full list and the Excel file are about movies.
 - **Episodes marked as watched all at once** (3 or more less than 2 minutes apart, a whole season for example) count in
   your total but not in any year.
 - **The most-watched genre of the year** is the one with the most titles; each series counts as one title.
-- **Only the last time you watched each movie is kept.** The month, day and time charts use that date: a movie
+- **Only the last time you watched each title counts.** The month, day and time charts use that date: a movie
   watched in 2021 and again in 2023 counts in 2023.
 - **Movies marked as watched all at once** (or imported) get the date of that moment. Pirate Stats recognises them
   (3 or more movies less than 10 minutes apart, or 2 less than a minute apart — nobody finishes movies that fast),
   leaves them out of the date-based charts and lists them as "no reliable date".
 - Genres, directors, actors, countries, ratings and runtimes come from **Cinemeta**, Stremio's official catalogue,
-  which sometimes has mistakes (release years, for example).
+  which sometimes has mistakes (release years, for example). It has no directors for series, so that card is about movies.
+- **Photos are looked up by name** on Wikipedia. Pirate Stats checks that the page is about a director or an actor and
+  shows initials when it can't find one, but two actors with the same name can still be mixed up.
 
 **Stremio**
 
@@ -146,7 +155,8 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
-two apps, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
+two apps, `scripts/testar-geral.mjs` for the statistics that mix movies and series, `scripts/testar-pessoas.mjs` for
+the photos and profiles, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
 
 ## For developers
 
@@ -160,6 +170,7 @@ add-on. (The code and its comments are in Portuguese.)
 | `src/cartao.js` | The stat-card design (SVG), turned into PNG with [resvg](https://github.com/RazrFalcon/resvg) because Stremio's phone and TV apps don't show SVG |
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
+| `public/pessoas.js` | The photos and profiles of directors and actors, from Wikipedia |
 | `public/retrospetiva.js` | The year in review: its screens and the image to download |
 | `public/partilhar.js` | The **Share** link: packs the statistics into the address and reads them back |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |

@@ -1,0 +1,52 @@
+// As estatísticas gerais, com filmes e séries juntos (bun scripts/testar-geral.mjs):
+// cada série conta como um título, na data em que foi vista pela última vez.
+import { resumoCompleto, resumoSeries, resumoGeral } from '../public/estatisticas.js';
+
+let falhas = 0;
+function verifica(nome, obtido, esperado) {
+  const [a, b] = [JSON.stringify(obtido), JSON.stringify(esperado)];
+  const certo = a === b;
+  if (!certo) falhas++;
+  console.log(`${certo ? 'ok   ' : 'FALHA'} ${nome}${certo ? '' : ` — obtido ${a}, esperado ${b}`}`);
+}
+
+const LX = 'Europe/Lisbon';
+const ms = (d) => (d ? Date.parse(d) : null);
+const filme = (id, quando, vezes = 1) => ({ id, nome: id, vezes, quando: ms(quando), adicionado: ms(quando), duracao: 0, tempoReal: 0 });
+const serie = (id, episodios, quando) => ({ id, tipo: 'series', nome: id, episodios, quando: ms(quando), adicionado: ms(quando), duracao: 0, leituras: [{ episodios, quando: ms(quando), datas: null }] });
+const metas = {
+  f1: { a: 1994, g: ['Drama', 'Crime'], d: ['Ana'], c: ['Rui', 'Eva'], p: ['Portugal'], r: 9, m: 100 },
+  f2: { a: 2010, g: ['Comedy'], d: ['Ana'], c: ['Eva'], p: ['France'], r: 7, m: 90 },
+  f3: { a: 2015, g: ['Comedy'], d: ['Zé'], c: [], p: ['France'], r: 5, m: 80 },
+  s1: { a: 2008, g: ['Drama'], d: [], c: ['Rui'], p: ['Portugal'], r: 8, m: 50 },
+  s2: { a: 2019, g: ['Drama', 'Comedy'], c: ['Rui'], p: ['Spain'], m: 25 },
+};
+const vistos = [filme('f1', '2026-03-06T21:00:00Z', 4), filme('f2', '2025-05-02T20:00:00Z'), filme('f3', null)];
+const series = [serie('s1', 62, '2026-03-07T21:30:00Z'), serie('s2', 200, null)];
+const opcoes = { fuso: LX, agora: ms('2026-12-28T12:00:00Z') };
+const r = resumoCompleto(vistos, metas, opcoes);
+const rs = resumoSeries(series, metas);
+const g = resumoGeral(vistos, rs.lista, opcoes);
+
+verifica('títulos: 3 filmes e 2 séries', [g.titulos.length, g.titulos.filter((x) => x.tipo === 'series').length], [5, 2]);
+verifica('do mais recente para o mais antigo, com os sem data no fim', g.titulos.map((x) => x.id), ['s1', 'f1', 'f2', 'f3', 's2']);
+verifica('géneros: uma série de 62 episódios conta 1', g.generos, [['Comedy', 3], ['Drama', 3], ['Crime', 1]]);
+verifica('décadas', g.decadas, [[1990, 1], [2000, 1], [2010, 3]]);
+verifica('atores de filmes e séries', g.atores, [['Rui', 3], ['Eva', 2]]);
+verifica('realizadores', g.realizadores, [['Ana', 2], ['Zé', 1]]);
+verifica('países', g.paises, [['France', 2], ['Portugal', 2], ['Spain', 1]]);
+verifica('nota média dos que têm nota', g.notaMedia, (9 + 7 + 5 + 8) / 4);
+verifica('por mês', [...g.porMes], [['2025-05', 1], ['2026-03', 2]]);
+verifica('por ano, e este ano', [[...g.porAno], g.esteAno, g.anoAtual], [[[2025, 1], [2026, 2]], 2, 2026]);
+verifica('por dia da semana', g.porSemana, [0, 0, 0, 0, 2, 1, 0]);
+verifica('por hora, no fuso de quem vê', [g.porHora[21], g.porHora.reduce((a, b) => a + b, 0)], [3, 3]);
+verifica('sem data certa: um filme e uma série', g.semData, 2);
+verifica('os números só dos filmes não mudam', [r.total, r.generos, r.semData, r.notaMedia, r.maisRevistos.map((f) => f.id)], [3, [['Comedy', 2], ['Crime', 1], ['Drama', 1]], 1, 7, ['f1']]);
+verifica('e os episódios também não', [rs.total, rs.episodios], [2, 262]);
+const so = resumoGeral([], rs.lista, opcoes);
+verifica('só com séries', [so.titulos.length, so.generos[0], so.notaMedia], [2, ['Drama', 2], 8]);
+const nada = resumoGeral([], [], opcoes);
+verifica('sem nada', [nada.titulos, nada.generos, nada.notaMedia, nada.semData], [[], [], null, 0]);
+
+console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
+process.exit(falhas ? 1 : 0);

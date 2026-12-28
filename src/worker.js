@@ -32,7 +32,7 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.7.0';
+const VERSAO = '1.8.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/movie/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).

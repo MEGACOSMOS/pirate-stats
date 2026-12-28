@@ -259,9 +259,7 @@ export function episodiosEm(serie, ano, fuso = 'UTC') {
 export function resumoSeries(series, metas = {}) {
   for (const s of series) {
     const m = metas[s.id] || {};
-    s.ano = m.a;
-    s.nota = m.r;
-    s.generos = m.g || [];
+    comDetalhes(s, m);
     s.minutos = m.m || Math.round(s.duracao / 60000) || 0; // de cada episódio
     if (m.n && s.nome === s.id) s.nome = m.n;
   }
@@ -292,21 +290,17 @@ export function partes(ms, fuso) {
 const contar = (mapa, chave, n = 1) => mapa.set(chave, (mapa.get(chave) || 0) + n);
 const doMaior = (a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt');
 
-// O que dá para saber só com a biblioteca do Stremio, sem pedir mais nada a
-// ninguém. É o que a extensão mostra dentro do próprio Stremio.
-export function resumoBase(vistos, { fuso = 'UTC', agora = Date.now() } = {}) {
+// Quando se viu cada título (filme ou série): por mês, ano, dia da semana e hora.
+function porData(titulos, { fuso = 'UTC', agora = Date.now() } = {}) {
   const anoAtual = partes(agora, fuso).ano;
   const porMes = new Map();
   const porAno = new Map();
   const porSemana = Array(7).fill(0);
   const porHora = Array(24).fill(0);
-  let tempoReal = 0;
-  let desde = null;
   let esteAno = 0;
-  for (const f of vistos) {
-    tempoReal += f.tempoReal;
-    for (const t of [f.quando, f.adicionado]) if (t && (desde === null || t < desde)) desde = t;
-    if (!f.quando) continue;
+  let semData = 0;
+  for (const f of titulos) {
+    if (!f.quando) { semData += 1; continue; }
     const p = partes(f.quando, fuso);
     contar(porMes, `${p.ano}-${String(p.mes).padStart(2, '0')}`);
     contar(porAno, p.ano);
@@ -314,26 +308,40 @@ export function resumoBase(vistos, { fuso = 'UTC', agora = Date.now() } = {}) {
     porHora[p.hora] += 1;
     if (p.ano === anoAtual) esteAno += 1;
   }
-  const melhorMes = [...porMes].sort(doMaior)[0] || null;
   return {
+    anoAtual,
+    esteAno,
+    semData,
+    porMes: new Map([...porMes].sort()),
+    porAno: new Map([...porAno].sort((a, b) => a[0] - b[0])),
+    porSemana,
+    porHora,
+    melhorMes: [...porMes].sort(doMaior)[0] || null,
+    diaFavorito: porSemana.indexOf(Math.max(...porSemana)),
+    horaFavorita: porHora.indexOf(Math.max(...porHora)),
+  };
+}
+
+// O que dá para saber só com a biblioteca do Stremio, sem pedir mais nada a
+// ninguém. É o que a extensão mostra dentro do próprio Stremio.
+export function resumoBase(vistos, { fuso = 'UTC', agora = Date.now() } = {}) {
+  const datas = porData(vistos, { fuso, agora });
+  let tempoReal = 0;
+  let desde = null;
+  for (const f of vistos) {
+    tempoReal += f.tempoReal;
+    for (const t of [f.quando, f.adicionado]) if (t && (desde === null || t < desde)) desde = t;
+  }
+  return {
+    ...datas,
     total: vistos.length,
     vezesTotal: vistos.reduce((s, f) => s + f.vezes, 0),
     revistos: vistos.filter((f) => f.vezes > 1).length,
     maisRevistos: vistos.filter((f) => f.vezes > 1).sort((a, b) => b.vezes - a.vezes || (b.quando || 0) - (a.quando || 0)).slice(0, 10),
     ultimos: vistos.filter((f) => f.quando).slice(0, 10),
-    semData: vistos.filter((f) => !f.quando).length,
     tempoReal,
     desde,
-    anoAtual,
-    esteAno,
-    vistosEsteAno: vistos.filter((f) => f.quando && partes(f.quando, fuso).ano === anoAtual),
-    porMes: new Map([...porMes].sort()),
-    porAno: new Map([...porAno].sort((a, b) => a[0] - b[0])),
-    porSemana,
-    porHora,
-    melhorMes,
-    diaFavorito: porSemana.indexOf(Math.max(...porSemana)),
-    horaFavorita: porHora.indexOf(Math.max(...porHora)),
+    vistosEsteAno: vistos.filter((f) => f.quando && partes(f.quando, fuso).ano === datas.anoAtual),
   };
 }
 
@@ -363,15 +371,49 @@ export function resumirMeta(meta) {
   };
 }
 
-// Tudo o resto: géneros, décadas, realizadores, atores, países e notas.
-// `metas` é { id: resumirMeta(...) } para os filmes que o Cinemeta conhece.
-export function resumoCompleto(vistos, metas, opcoes) {
-  const base = resumoBase(vistos, opcoes);
+// Junta a um filme ou a uma série o que o Cinemeta sabe dele.
+const comDetalhes = (x, m) => Object.assign(x, {
+  ano: m.a, nota: m.r, generos: m.g || [], realizadores: m.d || [], elenco: m.c || [], paises: m.p || [],
+});
+
+// Géneros, décadas, realizadores, atores e países dos títulos (já com os detalhes),
+// e a nota média.
+function porCategoria(titulos) {
   const generos = new Map();
   const decadas = new Map();
   const realizadores = new Map();
   const atores = new Map();
   const paises = new Map();
+  for (const f of titulos) {
+    for (const g of f.generos) contar(generos, g);
+    for (const d of f.realizadores) contar(realizadores, d);
+    for (const c of f.elenco) contar(atores, c);
+    for (const p of f.paises) contar(paises, p);
+    if (f.ano) contar(decadas, Math.floor(f.ano / 10) * 10);
+  }
+  const comNota = titulos.filter((f) => f.nota);
+  return {
+    generos: [...generos].sort(doMaior),
+    decadas: [...decadas].sort((a, b) => a[0] - b[0]),
+    realizadores: [...realizadores].sort(doMaior),
+    atores: [...atores].sort(doMaior),
+    paises: [...paises].sort(doMaior),
+    notaMedia: comNota.length ? comNota.reduce((s, f) => s + f.nota, 0) / comNota.length : null,
+  };
+}
+
+// As estatísticas gerais: filmes e séries juntos. Cada série conta como um título,
+// por muitos episódios que se tenham visto, na data em que foi vista pela última
+// vez. `vistos` tem de vir de resumoCompleto e `series` de resumoSeries.
+export function resumoGeral(vistos, series, opcoes) {
+  const titulos = [...vistos, ...series].sort(maisRecente);
+  return { titulos, ...porData(titulos, opcoes), ...porCategoria(titulos) };
+}
+
+// Tudo o resto sobre os filmes: géneros, décadas, realizadores, atores, países e notas.
+// `metas` é { id: resumirMeta(...) } para os filmes que o Cinemeta conhece.
+export function resumoCompleto(vistos, metas, opcoes) {
+  const base = resumoBase(vistos, opcoes);
   const comNota = [];
   const comDuracao = [];
   const comAno = [];
@@ -379,19 +421,10 @@ export function resumoCompleto(vistos, metas, opcoes) {
   let semDuracao = 0;
   for (const f of vistos) {
     const m = metas[f.id] || {};
-    f.ano = m.a;
-    f.nota = m.r;
-    f.generos = m.g || [];
-    f.realizadores = m.d || [];
-    f.elenco = m.c || [];
-    f.paises = m.p || [];
+    comDetalhes(f, m);
     f.minutos = m.m || Math.round(f.duracao / 60000) || 0;
     if (m.n && /^tt\d+$/.test(f.nome)) f.nome = m.n;
-    for (const g of f.generos) contar(generos, g);
-    for (const d of f.realizadores) contar(realizadores, d);
-    for (const c of f.elenco) contar(atores, c);
-    for (const p of f.paises) contar(paises, p);
-    if (f.ano) { contar(decadas, Math.floor(f.ano / 10) * 10); comAno.push(f); }
+    if (f.ano) comAno.push(f);
     if (f.nota) comNota.push(f);
     if (f.minutos) { comDuracao.push(f); minutosVistos += f.minutos * f.vezes; } else semDuracao += 1;
   }
@@ -400,12 +433,7 @@ export function resumoCompleto(vistos, metas, opcoes) {
   const porAno = [...comAno].sort((a, b) => a.ano - b.ano);
   return {
     ...base,
-    generos: [...generos].sort(doMaior),
-    decadas: [...decadas].sort((a, b) => a[0] - b[0]),
-    realizadores: [...realizadores].sort(doMaior),
-    atores: [...atores].sort(doMaior),
-    paises: [...paises].sort(doMaior),
-    notaMedia: comNota.length ? comNota.reduce((s, f) => s + f.nota, 0) / comNota.length : null,
+    ...porCategoria(vistos),
     melhores: porNota.slice(0, 5),
     piores: porNota.slice(-5).reverse(),
     maisLongo: porDuracao[0] || null,

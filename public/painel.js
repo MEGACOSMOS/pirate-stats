@@ -1,8 +1,9 @@
 // O painel: entrar na conta do Stremio ou do Nuvio, ler a biblioteca, ir
 // buscar os detalhes de cada filme e série ao Cinemeta e desenhar as estatísticas.
 
-import { lerBiblioteca, lerSeries, lerSeriesComDatas, juntarContas, acertarVezes, resumoCompleto, resumoSeries, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
-import { prepararRetrospetiva, abrirRetrospetiva, numerosDoAno } from '/retrospetiva.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, juntarContas, acertarVezes, resumoCompleto, resumoSeries, resumoGeral, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
+import { prepararRetrospetiva, abrirRetrospetiva } from '/retrospetiva.js';
+import { procurarPessoas, perfilDaPessoa, chavePessoa } from '/pessoas.js';
 import { textos, linguaDe, LINGUAS } from '/textos.js';
 import * as nuvio from '/nuvio.js';
 import { criarPartilha, lerPartilha, ePartilha, LINK_COMPRIDO } from '/partilhar.js';
@@ -18,6 +19,7 @@ const CHAVE_SESSAO = 'mv-sessao'; // a do Stremio
 const CHAVE_NUVIO = 'mv-sessao-nuvio';
 const CHAVE_VISTA = 'mv-vista'; // com as duas contas: 'juntos', 'stremio' ou 'nuvio'
 const CHAVE_METAS = 'mv-metas-v1';
+const CHAVE_PESSOAS = 'mv-pessoas-v1';
 const CHAVE_LINGUA = 'mv-lingua';
 
 const guardado = {
@@ -51,7 +53,7 @@ let t = base;
 // (acabam ambos em "-io": "do Stremio" / "do Nuvio", "Stremio’ya" / "Nuvio’ya"),
 // por isso estas frases servem para o Nuvio trocando só o nome. A exceção é o
 // polaco "ze Stremio", que com o Nuvio é "z Nuvio".
-const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes', 'sub_tempo', 'sem_data_aviso',
+const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes',
   'abrir_stremio', 'continuar_stremio', 'rodape', 'erro_ligacao', 'erro_recarregar', 'erro_sessao', 'csv_ficheiro',
   'juntar_conta'];
 const comNomeNuvio = (x) => (typeof x === 'function'
@@ -648,8 +650,9 @@ function contar() {
   if (!partilhada) acertarVezes(vistos, ultimasMetas);
   const r = resumoCompleto(vistos, ultimasMetas, { fuso: FUSO, agora: agoraMs() });
   const rs = resumoSeries(series, ultimasMetas);
-  desenhar(r, vistos, porAcabar, rs);
-  ultimoDesenho = [r, vistos, porAcabar, rs];
+  const rg = resumoGeral(vistos, rs.lista, { fuso: FUSO, agora: agoraMs() });
+  desenhar(r, vistos, porAcabar, rs, rg);
+  ultimoDesenho = [r, vistos, porAcabar, rs, rg];
 }
 
 // ——— Gráficos ———
@@ -688,10 +691,34 @@ function escala(max) {
   return { passo, topo: Math.ceil(max / passo) * passo };
 }
 
-// Nomes de alguns filmes para a dica, e o convite a clicar.
-function detalheDica(valor, filmesDaBarra = [], max = 5) {
-  const nomes = filmesDaBarra.map((f) => f.nome);
-  return `${esc(t.filmes(valor))}${nomes.length
+const eSerie = (x) => x.tipo === 'series';
+
+// "57 filmes e 2 séries" (ou só uns dos dois).
+function contagem(titulos) {
+  const series = titulos.filter(eSerie).length;
+  const filmes = titulos.length - series;
+  return series && filmes ? t.e_tambem(t.filmes(filmes), t.series(series)) : series ? t.series(series) : t.filmes(filmes);
+}
+
+// "Filmes", "Séries" ou "Filmes e séries": o que há mesmo nestes títulos.
+const tipoDe = (titulos) => {
+  const series = titulos.some(eSerie);
+  const filmes = titulos.some((x) => !eSerie(x));
+  return { series, filmes, texto: series && filmes ? t.tag_ambos : series ? t.tag_series : t.tag_filmes };
+};
+
+// A etiqueta ao lado do título de um cartão, a dizer do que tratam os números.
+function etiquetar(cartao, titulos) {
+  const { series, filmes, texto } = tipoDe(titulos);
+  const el = $(`#tag-${cartao}`);
+  el.hidden = !titulos.length;
+  el.innerHTML = `${filmes ? '<i class="de-filmes"></i>' : ''}${series ? '<i class="de-series"></i>' : ''}${esc(texto)}`;
+}
+
+// Nomes de alguns títulos para a dica, e o convite a clicar.
+function detalheDica(titulos, max = 5) {
+  const nomes = titulos.map((f) => f.nome);
+  return `${esc(contagem(titulos))}${nomes.length
     ? `<br>${esc(nomes.slice(0, max).join(', '))}${nomes.length > max ? esc(t.e_mais(nomes.length - max)) : ''}
        <br><em>${esc(t.dica_clicar)}</em>`
     : ''}`;
@@ -699,15 +726,15 @@ function detalheDica(valor, filmesDaBarra = [], max = 5) {
 
 const semDados = () => `<p class="mudo pequeno">${esc(t.sem_dados)}</p>`;
 
-// Barras com filmes são botões: clicar (ou Enter/Espaço) abre a página com
-// todos os filmes dessa barra.
-const atributosMarca = (d) => (d.filmes?.length ? 'role="button" tabindex="0"' : 'role="img" tabindex="0"');
+// Barras com títulos são botões: clicar (ou Enter/Espaço) abre a página com
+// todos os filmes e séries dessa barra.
+const atributosMarca = (d) => (d.titulos.length ? 'role="button" tabindex="0"' : 'role="img" tabindex="0"');
 
 function ligarCliques(alvo, seletorMarca, dados, contexto) {
   for (const el of alvo.querySelectorAll(seletorMarca)) {
     const d = dados[Number(el.dataset.i)];
-    if (!d.filmes?.length) continue;
-    const abrir = () => { dica.hidden = true; abrirPagina(d.titulo, contexto, d.filmes); };
+    if (!d.titulos.length) continue;
+    const abrir = () => { dica.hidden = true; abrirPagina(d.titulo, contexto, d.titulos, d.papel); };
     el.addEventListener('click', abrir);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); }
@@ -715,8 +742,9 @@ function ligarCliques(alvo, seletorMarca, dados, contexto) {
   }
 }
 
-// dados: [{ x, valor, titulo, filmes? }]
+// dados: [{ x, titulo, titulos }]; a altura é o número de títulos.
 function colunas(alvo, dados, contexto) {
+  for (const d of dados) d.valor = d.titulos.length;
   const max = Math.max(0, ...dados.map((d) => d.valor));
   const { passo, topo } = escala(max);
   const marcas = [];
@@ -727,42 +755,87 @@ function colunas(alvo, dados, contexto) {
     <div class="eixo-y" aria-hidden="true">${marcas.map((v) => `<span style="bottom:${pct(v)}">${t.numero(v)}</span>`).join('')}</div>
     <div class="area">
       ${marcas.slice(1).map((v) => `<div class="guia" style="bottom:${pct(v)}"></div>`).join('')}
-      <div class="barras">${dados.map((d, i) => `<div ${atributosMarca(d)} class="barra${d.filmes?.length ? ' clicavel' : ''}" data-i="${i}"
-        aria-label="${esc(`${d.titulo}: ${t.filmes(d.valor)}`)}"><i style="height:${pct(d.valor)}"></i>${
+      <div class="barras">${dados.map((d, i) => `<div ${atributosMarca(d)} class="barra${d.titulos.length ? ' clicavel' : ''}" data-i="${i}"
+        aria-label="${esc(`${d.titulo}: ${contagem(d.titulos)}`)}"><i style="height:${pct(d.valor)}"></i>${
         i === iMax && max > 0 ? `<b style="bottom:${pct(max)}">${t.numero(max)}</b>` : ''}</div>`).join('')}</div>
     </div>
     <div class="eixo-x" aria-hidden="true">${dados.map((d) => `<span>${esc(d.x)}</span>`).join('')}</div>
   </div>`;
-  ligarDicas(alvo, '.barra', (i) => ({ titulo: dados[i].titulo, detalhe: detalheDica(dados[i].valor, dados[i].filmes) }));
+  ligarDicas(alvo, '.barra', (i) => ({ titulo: dados[i].titulo, detalhe: detalheDica(dados[i].titulos) }));
   ligarCliques(alvo, '.barra', dados, contexto);
 }
 
-// dados: [{ nome, valor, filmes? }]
+// dados: [{ nome, titulos, papel? }]; com `papel` ('realizador' ou 'ator') é uma
+// pessoa, e a linha leva a cara dela.
 function linhas(alvo, dados, contexto) {
   if (!dados.length) {
     alvo.innerHTML = semDados();
     return;
   }
+  for (const d of dados) { d.titulo = d.nome; d.valor = d.titulos.length; }
   const max = Math.max(1, ...dados.map((d) => d.valor));
-  for (const d of dados) d.titulo = d.nome;
-  alvo.innerHTML = `<div class="linhas">${dados.map((d, i) => `<div ${atributosMarca(d)} class="linha${d.filmes?.length ? ' clicavel' : ''}" data-i="${i}"
-      aria-label="${esc(`${d.nome}: ${t.filmes(d.valor)}`)}">
-      <span class="nome">${esc(d.nome)}</span>
+  alvo.innerHTML = `<div class="linhas">${dados.map((d, i) => `<div ${atributosMarca(d)} class="linha${d.papel ? ' pessoa' : ''}${d.titulos.length ? ' clicavel' : ''}" data-i="${i}"
+      aria-label="${esc(`${d.nome}: ${contagem(d.titulos)}`)}">
+      ${d.papel ? cara(d.nome, d.papel) : ''}<span class="nome">${esc(d.nome)}</span>
       <span class="pista"><i style="width:calc(${d.valor / max} * (100% - 3em))"></i><b>${t.numero(d.valor)}</b></span>
     </div>`).join('')}</div>`;
-  ligarDicas(alvo, '.linha', (i) => ({ titulo: dados[i].nome, detalhe: detalheDica(dados[i].valor, dados[i].filmes) }));
+  ligarDicas(alvo, '.linha', (i) => ({ titulo: dados[i].nome, detalhe: detalheDica(dados[i].titulos) }));
   ligarCliques(alvo, '.linha', dados, contexto);
 }
 
-// ——— A página com os filmes de uma barra ———
+// ——— As caras e os perfis (pessoas.js) ———
+
+const pessoasGuardadas = guardado.ler(CHAVE_PESSOAS) || {};
+
+const iniciais = (nome) => {
+  const nomes = nome.split(/\s+/).filter(Boolean);
+  return [nomes[0], nomes.length > 1 && nomes[nomes.length - 1]].filter(Boolean).map((x) => [...x][0]).join('').toUpperCase();
+};
+
+// A fotografia por cima das iniciais, que ficam à vista enquanto não a há.
+function cara(nome, papel) {
+  const foto = perfilDaPessoa(pessoasGuardadas, nome, papel, t.lingua)?.foto;
+  return `<span class="cara" data-nome="${esc(nome)}" data-papel="${papel}" aria-hidden="true">${esc(iniciais(nome))}${
+    foto ? `<img src="${esc(foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+}
+
+// Procura as pessoas que estão à vista e põe-lhes as caras. Sem rede, ou se a
+// Wikipédia não responder, ficam as iniciais.
+async function procurarCaras(pessoas) {
+  try { await procurarPessoas(pessoas, t.lingua, pessoasGuardadas); } catch { /* fica o que já se sabe */ }
+  guardado.escrever(CHAVE_PESSOAS, pessoasGuardadas);
+  const procuradas = new Set(pessoas.map((p) => chavePessoa(p.nome, p.papel)));
+  for (const el of document.querySelectorAll('.linha .cara')) {
+    const { nome, papel } = el.dataset;
+    if (procuradas.has(chavePessoa(nome, papel)) && !el.querySelector('img')) el.outerHTML = cara(nome, papel);
+  }
+  if (pessoaAberta && janelaFilmes.open) desenharPerfil(pessoaAberta);
+}
+
+let pessoaAberta = null; // a da página aberta: { nome, papel }
+function desenharPerfil(pessoa) {
+  pessoaAberta = pessoa;
+  const perfil = pessoa && perfilDaPessoa(pessoasGuardadas, pessoa.nome, pessoa.papel, t.lingua);
+  $('#pagina-cara').hidden = !pessoa;
+  $('#pagina-cara').innerHTML = pessoa ? cara(pessoa.nome, pessoa.papel) : '';
+  $('#pagina-perfil').hidden = !perfil;
+  $('#pagina-perfil').innerHTML = perfil ? [
+    perfil.descricao && `<span lang="${perfil.linguaDescricao}">${esc(perfil.descricao.charAt(0).toUpperCase() + perfil.descricao.slice(1))}</span>`,
+    `<a href="${esc(perfil.pagina)}" target="_blank" rel="noopener noreferrer">${esc(t.pessoa_wiki)}</a>`,
+    perfil.creditos && `<a href="${esc(perfil.creditos)}" target="_blank" rel="noopener noreferrer">${esc(t.pessoa_foto)}</a>`,
+  ].filter(Boolean).join(' · ') : '';
+}
+
+// ——— A página com os filmes e as séries de uma barra, ou de uma pessoa ———
 
 const janelaFilmes = $('#janela-filmes');
 let paginaNoHistorico = false;
 
-function abrirPagina(titulo, contexto, filmesDaBarra) {
-  const ordenados = [...filmesDaBarra].sort(maisRecente);
+function abrirPagina(titulo, contexto, titulos, papel) {
+  const ordenados = [...titulos].sort(maisRecente);
   $('#pagina-titulo').textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
-  $('#pagina-sub').textContent = `${contexto} · ${t.filmes(ordenados.length)}`;
+  desenharPerfil(papel ? { nome: titulo, papel } : null);
+  $('#pagina-sub').textContent = `${contexto} · ${contagem(ordenados)}`;
   $('#pagina-filmes').innerHTML = ordenados.map(cartaoFilme).join('');
   if (!janelaFilmes.open) {
     document.documentElement.classList.add('pagina-aberta');
@@ -799,7 +872,8 @@ let listaSeries = { series: [], mostradas: 12 };
 let retro = null; // a retrospetiva do ano, quando há
 const nomeDaConta = () => partilhada?.nome || (leStremio() && contas.stremio?.nome) || (leNuvio() && contas.nuvio?.nome) || '';
 
-function desenhar(r, vistos, porAcabar, rs) {
+// r: os filmes; rs: as séries; rg: as estatísticas gerais, com os dois juntos.
+function desenhar(r, vistos, porAcabar, rs, rg) {
   $('#aviso-demo').hidden = estado.modo !== 'demo';
   $('#aviso-partilha').hidden = !partilhada;
   if (partilhada) $('#aviso-partilha-texto').innerHTML = t.part_aviso(esc(partilhada.nome), esc(t.dataLonga(partilhada.criado, FUSO)));
@@ -812,10 +886,7 @@ function desenhar(r, vistos, porAcabar, rs) {
   $('#faixa-retro').hidden = !haRetro;
   if (haRetro) {
     $('#faixa-ano').textContent = retro.ano;
-    $('#faixa-titulo').textContent = t.retro_faixa(retro.ano);
-    $('#faixa-sub').textContent = t.retro_faixa_sub(numerosDoAno(t, retro.total, retro.episodios));
-    $('#faixa-capas').innerHTML = [...retro.top.slice(0, 2), ...retro.series.slice(0, 2), ...retro.top.slice(2)].filter((f) => f.poster).slice(0, 4)
-      .map((f, i) => `<img src="${esc(f.poster)}" alt="" loading="lazy" style="--i:${i}" onerror="this.remove()">`).join('');
+    $('#faixa-sub').hidden = !retro.perfil; // com menos de 3 filmes no ano, não há perfil para descobrir
   }
 
   // Os números grandes: os filmes e, ao lado, os episódios de séries
@@ -828,7 +899,7 @@ function desenhar(r, vistos, porAcabar, rs) {
   const inicio = Number.isFinite(desde) ? partes(desde, FUSO) : null;
   $('#frase').textContent = r.total || rs.episodios
     ? [inicio && t.desde(t.meses[inicio.mes - 1], inicio.ano), horasCinema && t.horas_cinema(t.numero(horasCinema)),
-      r.notaMedia && t.nota_media_frase(t.decimal(r.notaMedia))].filter(Boolean).join(' · ')
+      rg.notaMedia && t.nota_media_frase(t.decimal(rg.notaMedia))].filter(Boolean).join(' · ')
     : t.sem_filmes;
 
   // Os quadradinhos. O Nuvio não guarda o tempo a dar nem quantas vezes se
@@ -838,29 +909,10 @@ function desenhar(r, vistos, porAcabar, rs) {
   const comReproducao = origem() !== 'nuvio';
   const juntos = origem() === 'juntos';
   const nas = (conta) => vistos.filter((f) => f.em?.length === 1 && f.em[0] === conta).length;
-  const anoPassado = r.porAno.get(r.anoAtual - 1) || 0;
-  const decadaFavorita = r.decadas.length ? [...r.decadas].sort((a, b) => b[1] - a[1])[0] : null;
-  const tiles = [
-    [t.t_horas, t.numero(horasCinema), horasCinema >= 24 ? t.t_dias_seguidos(t.numero(horasCinema / 24)) : t.t_duracao],
-    comReproducao && [t.t_tempo, `${t.numero(horasDe(r.tempoReal))} h`, t.t_tempo_nota],
-    rs.total && [t.t_series, t.numero(rs.total), t.t_series_nota(t.numero(Math.round(rs.minutos / 60)))],
-    [t.t_ano(r.anoAtual), t.filmes(r.esteAno), t.t_ano_nota(t.filmes(anoPassado), r.anoAtual - 1)],
-    comReproducao && [t.t_revistos, t.numero(r.revistos), t.t_revistos_nota],
-    juntos && [t.t_nos_dois, t.numero(vistos.filter((f) => f.em?.length > 1).length),
-      t.t_nos_dois_nota(t.numero(nas('stremio')), t.numero(nas('nuvio')))],
-    !juntos && r.notaMedia && [t.t_nota, t.decimal(r.notaMedia), t.t_nota_nota],
-    r.generos[0] && [t.t_genero, t.genero(r.generos[0][0]), t.filmes(r.generos[0][1]), true],
-    decadaFavorita && [t.t_decada, t.decada(decadaFavorita[0]), t.filmes(decadaFavorita[1]), true],
-    r.realizadores[0] && [t.t_realizador, r.realizadores[0][0], t.filmes(r.realizadores[0][1]), true],
-  ].filter(Boolean);
-  $('#mosaico').innerHTML = tiles.map(([rotulo, valor, nota, texto]) => `<div class="tile">
-    <div class="rotulo">${esc(rotulo)}</div><div class="valor${texto ? ' texto' : ''}">${esc(valor)}</div>
-    <div class="nota">${esc(nota)}</div></div>`).join('');
-
-  // Ao longo do tempo
-  const filmesPor = (chave) => {
+  const { titulos } = rg;
+  const titulosPor = (chave) => {
     const m = new Map();
-    for (const f of vistos) {
+    for (const f of titulos) {
       if (!f.quando) continue;
       const k = chave(partes(f.quando, FUSO));
       if (!m.has(k)) m.set(k, []);
@@ -868,8 +920,37 @@ function desenhar(r, vistos, porAcabar, rs) {
     }
     return m;
   };
-  const porMesFilmes = filmesPor((p) => `${p.ano}-${String(p.mes).padStart(2, '0')}`);
-  const porAnoFilmes = filmesPor((p) => p.ano);
+  const titulosDe = (campo) => {
+    const m = new Map();
+    for (const f of titulos) for (const v of f[campo]) { if (!m.has(v)) m.set(v, []); m.get(v).push(f); }
+    return m;
+  };
+  const porAno = titulosPor((p) => p.ano);
+  const porGenero = titulosDe('generos');
+  const porRealizador = titulosDe('realizadores');
+  const porAtor = titulosDe('elenco');
+  const porPais = titulosDe('paises');
+  const porDecada = new Map(rg.decadas.map(([d]) => [d, titulos.filter((f) => f.ano && Math.floor(f.ano / 10) * 10 === d)]));
+  const decadaFavorita = rg.decadas.length ? [...rg.decadas].sort((a, b) => b[1] - a[1])[0][0] : null;
+  const tiles = [
+    [t.t_horas, t.numero(horasCinema), horasCinema >= 24 ? t.t_dias_seguidos(t.numero(horasCinema / 24)) : t.t_duracao],
+    comReproducao && [t.t_tempo, `${t.numero(horasDe(r.tempoReal))} h`, t.t_tempo_nota],
+    rs.total && [t.t_series, t.numero(rs.total), t.t_series_nota(t.numero(Math.round(rs.minutos / 60)))],
+    [t.t_ano(rg.anoAtual), contagem(porAno.get(rg.anoAtual) || []), t.t_ano_nota(contagem(porAno.get(rg.anoAtual - 1) || []), rg.anoAtual - 1), true],
+    comReproducao && [t.t_revistos, t.numero(r.revistos), t.t_revistos_nota],
+    juntos && [t.t_nos_dois, t.numero(vistos.filter((f) => f.em?.length > 1).length),
+      t.t_nos_dois_nota(t.numero(nas('stremio')), t.numero(nas('nuvio')))],
+    !juntos && rg.notaMedia && [t.t_nota, t.decimal(rg.notaMedia), tipoDe(titulos.filter((x) => x.nota)).texto],
+    rg.generos[0] && [t.t_genero, t.genero(rg.generos[0][0]), contagem(porGenero.get(rg.generos[0][0])), true],
+    decadaFavorita && [t.t_decada, t.decada(decadaFavorita), contagem(porDecada.get(decadaFavorita)), true],
+    rg.realizadores[0] && [t.t_realizador, rg.realizadores[0][0], contagem(porRealizador.get(rg.realizadores[0][0])), true],
+  ].filter(Boolean);
+  $('#mosaico').innerHTML = tiles.map(([rotulo, valor, nota, texto]) => `<div class="tile">
+    <div class="rotulo">${esc(rotulo)}</div><div class="valor${texto ? ' texto' : ''}">${esc(valor)}</div>
+    <div class="nota">${esc(nota)}</div></div>`).join('');
+
+  // Ao longo do tempo
+  const porMes = titulosPor((p) => `${p.ano}-${String(p.mes).padStart(2, '0')}`);
   const agora = partes(agoraMs(), FUSO);
   const tempo = {
     mes: () => {
@@ -881,15 +962,15 @@ function desenhar(r, vistos, porAcabar, rs) {
         const k = `${ano}-${String(mes).padStart(2, '0')}`;
         dados.push({
           x: mes === 1 ? String(ano) : mes % 3 === 1 ? t.mesesCurtos[mes - 1] : '',
-          valor: r.porMes.get(k) || 0, titulo: t.mesAno(k), filmes: porMesFilmes.get(k) || [],
+          titulo: t.mesAno(k), titulos: porMes.get(k) || [],
         });
       }
       colunas($('#g-tempo'), dados, t.g_tempo);
     },
     ano: () => {
-      const anos = [...r.porAno.keys()];
+      const anos = [...rg.porAno.keys()];
       const dados = [];
-      if (anos.length) for (let a = anos[0]; a <= agora.ano; a++) dados.push({ x: String(a), valor: r.porAno.get(a) || 0, titulo: String(a), filmes: porAnoFilmes.get(a) || [] });
+      if (anos.length) for (let a = anos[0]; a <= agora.ano; a++) dados.push({ x: String(a), titulo: String(a), titulos: porAno.get(a) || [] });
       colunas($('#g-tempo'), dados, t.g_tempo);
     },
   };
@@ -908,50 +989,53 @@ function desenhar(r, vistos, porAcabar, rs) {
   desenharSeries();
 
   // Géneros e décadas
-  const filmesDe = (campo) => {
-    const m = new Map();
-    for (const f of vistos) for (const v of f[campo] || []) { if (!m.has(v)) m.set(v, []); m.get(v).push(f); }
-    return m;
-  };
-  const porGenero = filmesDe('generos');
-  linhas($('#g-generos'), r.generos.slice(0, 10).map(([g, n]) => ({ nome: t.genero(g), valor: n, filmes: porGenero.get(g) })), t.g_generos);
-  const porDecada = new Map();
-  for (const f of vistos) if (f.ano) { const d = Math.floor(f.ano / 10) * 10; if (!porDecada.has(d)) porDecada.set(d, []); porDecada.get(d).push(f); }
-  if (r.decadas.length) {
+  linhas($('#g-generos'), rg.generos.slice(0, 10).map(([g]) => ({ nome: t.genero(g), titulos: porGenero.get(g) })), t.g_generos);
+  if (rg.decadas.length) {
     const dados = [];
-    for (let d = r.decadas[0][0]; d <= r.decadas[r.decadas.length - 1][0]; d += 10) {
-      dados.push({ x: String(d), valor: porDecada.get(d)?.length || 0, titulo: t.decada(d), filmes: porDecada.get(d) || [] });
+    for (let d = rg.decadas[0][0]; d <= rg.decadas[rg.decadas.length - 1][0]; d += 10) {
+      dados.push({ x: String(d), titulo: t.decada(d), titulos: porDecada.get(d) || [] });
     }
     colunas($('#g-decadas'), dados, t.g_decadas);
   } else $('#g-decadas').innerHTML = semDados();
 
   // Dias e horas
-  const porDiaFilmes = filmesPor((p) => p.semana);
-  colunas($('#g-dias'), t.diasCurtos.map((d, i) => ({ x: d, valor: r.porSemana[i], titulo: t.dias[i], filmes: porDiaFilmes.get(i) || [] })), t.g_dias);
-  const avisoData = r.semData ? t.sem_data_aviso(t.filmes(r.semData), r.semData) : '';
+  const comData = titulos.filter((f) => f.quando);
+  const semData = titulos.filter((f) => !f.quando);
+  const porDia = titulosPor((p) => p.semana);
+  colunas($('#g-dias'), t.diasCurtos.map((d, i) => ({ x: d, titulo: t.dias[i], titulos: porDia.get(i) || [] })), t.g_dias);
+  const avisoData = semData.length ? t.sem_data_aviso(contagem(semData), semData.length) : '';
   $('#t-tempo').textContent = t.sub_tempo + avisoData;
-  $('#t-dias').textContent = (r.ultimos.length ? t.ves_mais(t.noDia(r.diaFavorito)) : '') + avisoData;
-  const porHoraFilmes = filmesPor((p) => p.hora);
-  colunas($('#g-horas'), r.porHora.map((n, h) => ({ x: h % 3 === 0 ? t.hora(h) : '', valor: n, titulo: t.das_as(h, (h + 1) % 24), filmes: porHoraFilmes.get(h) || [] })), t.g_horas);
-  $('#t-horas').textContent = (r.ultimos.length ? t.sub_horas(t.periodo(r.horaFavorita)) : '') + avisoData;
+  $('#t-dias').textContent = (comData.length ? t.ves_mais(t.noDia(rg.diaFavorito)) : '') + avisoData;
+  const porHora = titulosPor((p) => p.hora);
+  colunas($('#g-horas'), rg.porHora.map((_, h) => ({ x: h % 3 === 0 ? t.hora(h) : '', titulo: t.das_as(h, (h + 1) % 24), titulos: porHora.get(h) || [] })), t.g_horas);
+  $('#t-horas').textContent = (comData.length ? t.sub_horas(t.periodo(rg.horaFavorita)) : '') + avisoData;
 
   // Realizadores, atores, países
-  const porRealizador = filmesDe('realizadores');
-  const porAtor = filmesDe('elenco');
-  const porPais = filmesDe('paises');
-  linhas($('#g-realizadores'), r.realizadores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porRealizador.get(n) })), t.g_realizadores);
-  linhas($('#g-atores'), r.atores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porAtor.get(n) })), t.g_atores);
-  linhas($('#g-paises'), r.paises.slice(0, 8).map(([n, v]) => ({ nome: t.pais(n), valor: v, filmes: porPais.get(n) })), t.g_paises);
+  const realizadores = rg.realizadores.slice(0, 8).map(([nome]) => ({ nome, papel: 'realizador', titulos: porRealizador.get(nome) }));
+  const atores = rg.atores.slice(0, 8).map(([nome]) => ({ nome, papel: 'ator', titulos: porAtor.get(nome) }));
+  linhas($('#g-realizadores'), realizadores, t.g_realizadores);
+  linhas($('#g-atores'), atores, t.g_atores);
+  linhas($('#g-paises'), rg.paises.slice(0, 12).map(([n]) => ({ nome: t.pais(n), titulos: porPais.get(n) })), t.g_paises);
+  procurarCaras([...realizadores, ...atores]);
 
-  // Destaques
+  // Do que trata cada cartão
+  for (const cartao of ['tempo', 'dias', 'horas']) etiquetar(cartao, comData);
+  etiquetar('generos', titulos.filter((x) => x.generos.length));
+  etiquetar('decadas', titulos.filter((x) => x.ano));
+  etiquetar('realizadores', titulos.filter((x) => x.realizadores.length));
+  etiquetar('atores', titulos.filter((x) => x.elenco.length));
+  etiquetar('paises', titulos.filter((x) => x.paises.length));
+  etiquetar('meio', porAcabar);
+
+  // Cinema: só filmes. O mais visto só existe se algum foi visto mais do que uma vez.
   const maisRevisto = r.maisRevistos[0];
   const destaques = [
+    maisRevisto && [t.d_revisto, maisRevisto, t.visto_vezes(t.vezes(maisRevisto.vezes))],
     r.melhores[0] && [t.d_melhor, r.melhores[0], t.no_imdb(t.decimal(r.melhores[0].nota))],
     r.piores[0] && r.piores[0] !== r.melhores[0] && [t.d_pior, r.piores[0], t.no_imdb(t.decimal(r.piores[0].nota))],
     r.maisLongo && [t.d_longo, r.maisLongo, duracao(r.maisLongo.minutos)],
     r.maisCurto && r.maisCurto !== r.maisLongo && [t.d_curto, r.maisCurto, duracao(r.maisCurto.minutos)],
     r.maisAntigo && [t.d_antigo, r.maisAntigo, t.estreou(r.maisAntigo.ano)],
-    maisRevisto && [t.d_revisto, maisRevisto, t.visto_vezes(t.vezes(maisRevisto.vezes))],
   ].filter(Boolean);
   $('#destaques').innerHTML = destaques.map(([etiqueta, f, det]) => `<a class="destaque" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
       <span class="etiqueta">${esc(etiqueta)}</span>${capa(f)}
@@ -1003,8 +1087,8 @@ function capa(f, extra = '') {
     f.poster ? `<img loading="lazy" src="${esc(f.poster)}" alt="">` : ''}${
     f.vezes > 1 ? `<span class="selo">${f.vezes}×</span>` : ''}${extra}</span>`;
 }
-// Capas que não existem: fica o nome do filme.
-document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.capa')) e.target.remove(); }, true);
+// Capas que não existem: fica o nome do filme. Caras que não abrem: ficam as iniciais.
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.capa, .cara')) e.target.remove(); }, true);
 
 const ORDENAR = {
   recentes: maisRecente,
@@ -1040,13 +1124,14 @@ function desenharSeries() {
 }
 $('#ver-mais-series').addEventListener('click', () => { listaSeries.mostradas += 48; desenharSeries(); });
 
-// Capa, título, ano · nota · quando o viste. Usado na lista e na página de uma barra.
+// Capa, título, ano · nota · quando o viste (nas séries, também os episódios).
+// Usado na lista e na página de uma barra.
 function cartaoFilme(f) {
   const p = f.quando ? partes(f.quando, FUSO) : null;
   const quando = p ? `${p.dia} ${t.mesesCurtos[p.mes - 1]} ${p.ano}` : t.sem_data;
   return `<a class="filme" href="${linkFilme(f)}" title="${esc(textoDaApp(f, 'abrir_stremio'))}">
-      ${capa(f)}<span class="titulo">${esc(f.nome)}</span>
-      <span class="det">${[f.ano, f.nota && `★ ${t.decimal(f.nota)}`, quando].filter(Boolean).map(esc).join(' · ')}</span></a>`;
+      ${capa(f, eSerie(f) ? `<span class="selo de-serie">${esc(t.tag_serie)}</span>` : '')}<span class="titulo">${esc(f.nome)}</span>
+      <span class="det">${[eSerie(f) && t.episodios(f.episodios), f.ano, f.nota && `★ ${t.decimal(f.nota)}`, quando].filter(Boolean).map(esc).join(' · ')}</span></a>`;
 }
 
 $('#procurar').addEventListener('input', () => { lista.mostrados = 60; desenharLista(); });
@@ -1138,7 +1223,6 @@ function fazerLink() {
     nome: $('#partilhar-nome').value, desde: datas.length ? datas.reduce((a, b) => Math.min(a, b)) : null,
   })}`;
   $('#partilhar-url').value = url;
-  $('#partilhar-ver').href = url;
   $('#partilhar-comprido').hidden = url.length <= LINK_COMPRIDO;
 }
 
