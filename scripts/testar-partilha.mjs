@@ -23,12 +23,12 @@ function retrato({ vistos, series }, metas, fuso, agora) {
     return [a.total, a.episodios, a.minutos, a.perfil, a.tracos.map((x) => x.valor.toFixed(6)), a.series.map((s) => [s.id, s.episodiosAno]).sort(), a.generos.map((g) => [g.nome, g.filmes.length, g.series.length])];
   });
   return {
-    total: r.total, vezes: r.vezesTotal, revistos: r.revistos, semData: r.semData, horas: Math.round(r.tempoReal / 3600000), esteAno: r.esteAno,
+    total: r.total, vezes: r.vezesTotal, revistos: r.revistos, semData: r.semData, tempo: Math.round((r.tempoReal + rs.tempoReal) / 60000), esteAno: r.esteAno,
     porMes: [...r.porMes], porAno: [...r.porAno], porSemana: r.porSemana, porHora: r.porHora, generos: r.generos, decadas: r.decadas,
     realizadores: r.realizadores, atores: r.atores, paises: r.paises, nota: r.notaMedia?.toFixed(6), minutos: r.minutosVistos,
     longo: r.maisLongo?.minutos, curto: r.maisCurto?.minutos, desde: r.desde && new Date(Math.min(r.desde, rs.desde || Infinity)).toLocaleDateString('en-CA', { timeZone: fuso }).slice(0, 7),
     filmes: vistos.map(Q).sort(), em: vistos.map((f) => [f.id, [...(f.em || [])].sort(), f.app]).sort(),
-    series: rs.lista.map((s) => [s.id, s.nome, s.episodios, s.minutos]).sort(), episodios: rs.episodios, anos,
+    series: rs.lista.map((s) => [s.id, s.nome, s.episodios, s.minutos, s.vezes]).sort(), episodios: rs.episodios, minutosSeries: rs.minutos, anos,
   };
 }
 const desdeDe = ({ vistos, series }) => Math.min(...[...vistos, ...series].flatMap((x) => [x.quando, x.adicionado]).filter(Boolean));
@@ -78,6 +78,17 @@ const lerDemo = async () => ({ ...lerBiblioteca(DEMO), series: await lerSeries(D
   certo('lixo a seguir ao link não estraga', abre(`#${link}&utm_source=x`));
   for (const x of ['#p=', '#p=AAAA', '#p=%%%', `#p=${'A'.repeat(400)}`, `#p=${'_'.repeat(400)}`]) certo(`recusa ${x.slice(0, 12)}`, !abre(x));
   certo('reconhece só os links de partilha', ePartilha('#p=abc') && !ePartilha('#filmes') && !ePartilha('') && !ePartilha('#retrospetiva'));
+}
+
+// Os links feitos até à versão 1.8.0 continuam a abrir (dois filmes, 601 min a dar, e uma série).
+{
+  const { modo, nome, lido } = lerPartilha('#p=EB5985X50OjjQW5hhFkQHeMJkAAaYTVrCQgB__byiGq1ELxQlRw');
+  igual('link antigo: nome e títulos', [modo, nome, lido.vistos.map((f) => [f.id, f.vezes]), lido.series.map((s) => [s.id, s.episodios, s.vezes])],
+    ['conta', 'Ana', [['tt0111161', 3], ['tt0068646', 1]], [['tt0903747', 62, 1]]]);
+  igual('link antigo: datas', [lido.vistos[0].quando, lido.series[0].quando], [Date.parse('2026-03-01T22:00:00Z'), Date.parse('2026-02-18T22:00:00Z')]);
+  const tempo = (x) => [...x.vistos, ...x.series].reduce((s, t) => s + (t.tempoReal || 0), 0) / 60000;
+  igual('link antigo com séries: o tempo a dar era só o dos filmes, não se mostra', tempo(lido), 0);
+  igual('link antigo só com filmes: o tempo a dar serve', tempo(lerPartilha('#p=EB5985X50OjjQW5hhFkQHeMJkAAaYTVrCQAA6gM').lido), 601);
 }
 
 // 2. O Nuvio (com a data de cada episódio) e as duas contas juntas.

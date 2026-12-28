@@ -19,7 +19,7 @@
 // <cfg> = "demo" (ou "demo-en", "demo-fr"…) usa a biblioteca de exemplo em src/demo.json.
 
 import DEMO from './demo.json';
-import { lerBiblioteca, lerSeries, resumoSeries, acertarVezes, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
+import { lerBiblioteca, lerSeries, resumoSeries, acertarVezes, acertarEpisodios, resumirMeta, resumoBase, maisAntigo, maisRecente, partes as partesData, horasDe, fundoDe } from '../public/estatisticas.js';
 import { textos, linguaDe, codigoLingua, LINGUAS } from '../public/textos.js';
 import { svgCartao } from './cartao.js';
 import { Resvg, initWasm } from '@resvg/resvg-wasm';
@@ -32,11 +32,12 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.8.0';
+const VERSAO = '1.9.0';
 const PREFIXO = 'mvest:';
-const CINEMETA = 'https://v3-cinemeta.strem.io/meta/movie/';
+const CINEMETA = 'https://v3-cinemeta.strem.io/meta/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
-const MAX_CINEMETA = 40;
+const MAX_FILMES = 30;
+const MAX_SERIES = 10; // com todos os episódios, são muito maiores
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -120,8 +121,12 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   }
 
   const { vistos } = lerBiblioteca(itens);
-  await acertarRevistos(vistos);
   const fuso = cfg.f || 'Europe/Lisbon';
+  const osCartoes = async () => {
+    const series = await lerSeries(itens);
+    await confirmarNoCinemeta(vistos, series);
+    return cartoes(vistos, series, fuso, origem, base, t);
+  };
 
   if (recurso === 'catalog') {
     const [, , tipo, id, extraTexto] = partes;
@@ -129,14 +134,15 @@ async function encaminhar(pedido, env, url, partes, contexto) {
     const extra = Object.fromEntries(new URLSearchParams((extraTexto || '').replace(/\.json$/, '')));
     const catId = id.replace(/\.json$/, '');
     if (catId === 'mv-estatisticas') {
-      return json({ metas: cartoes(vistos, await lerSeries(itens), fuso, origem, base, t).map(previa), cacheMaxAge: 300 });
+      return json({ metas: (await osCartoes()).map(previa), cacheMaxAge: 300 });
     }
     if (catId === 'mv-vistos') {
+      await confirmarNoCinemeta(vistos);
       const lista = ordenar(vistos, extra.genre, t);
       const salto = Math.max(0, parseInt(extra.skip, 10) || 0);
       return json({
         metas: lista.slice(salto, salto + 100).map((f) => ({
-          id: f.id, type: 'movie', name: f.nome, poster: f.poster, posterShape: 'poster',
+          id: f.idApp || f.id, type: 'movie', name: f.nome, poster: f.poster, posterShape: 'poster',
         })),
         cacheMaxAge: 300,
       });
@@ -146,7 +152,7 @@ async function encaminhar(pedido, env, url, partes, contexto) {
 
   if (recurso === 'meta') {
     const id = (partes[3] || '').replace(/\.json$/, '');
-    const cartao = cartoes(vistos, await lerSeries(itens), fuso, origem, base, t).find((c) => c.id === id);
+    const cartao = (await osCartoes()).find((c) => c.id === id);
     return cartao ? json({ meta: cartao, cacheMaxAge: 300 }) : json({ meta: null }, { estado: 404 });
   }
 
@@ -367,23 +373,26 @@ async function capaFilme(pedido, id, contexto) {
   return resposta;
 }
 
-// As revisões estimam-se pelo tempo a dar a dividir pela duração que o leitor
-// registou, e um stream com a duração errada multiplicava-as. Nos filmes que
-// contam como revistos, a duração do Cinemeta serve de confirmação (nos outros
-// não faz falta: uma duração maior só pode baixar as vezes).
-async function acertarRevistos(vistos) {
-  const revistos = vistos.filter((f) => f.vezes > Math.max(1, f.marcado) && /^tt\d+$/.test(f.id))
-    .sort((a, b) => b.vezes - a.vezes)
-    .slice(0, MAX_CINEMETA);
-  if (!revistos.length) return;
+// O que só o Cinemeta diz:
+// - as revisões estimam-se pelo tempo a dar a dividir pela duração que o leitor
+//   registou, e um stream com a duração errada multiplicava-as. Nos filmes que
+//   contam como revistos, a duração do Cinemeta serve de confirmação (nos outros
+//   não faz falta: uma duração maior só pode baixar as vezes);
+// - quantos episódios tem uma série que foi marcada por inteiro como vista.
+async function confirmarNoCinemeta(vistos, series = []) {
+  const doImdb = (x) => /^tt\d+$/.test(x.id);
+  const revistos = vistos.filter((f) => f.vezes > Math.max(1, f.marcado) && doImdb(f)).sort((a, b) => b.vezes - a.vezes).slice(0, MAX_FILMES);
+  const inteiras = series.filter((s) => s.inteira && doImdb(s)).slice(0, MAX_SERIES);
+  if (!revistos.length && !inteiras.length) return;
   const metas = {};
-  await Promise.all(revistos.map(async (f) => {
+  await Promise.all([...revistos, ...inteiras].map(async (x) => {
     try {
-      const r = await fetch(`${CINEMETA}${f.id}.json`, { cf: { cacheTtl: 7 * 86400, cacheEverything: true } });
-      if (r.ok) metas[f.id] = resumirMeta((await r.json()).meta);
-    } catch { /* fica a duração do leitor */ }
+      const r = await fetch(`${CINEMETA}${x.tipo || 'movie'}/${x.id}.json`, { cf: { cacheTtl: 7 * 86400, cacheEverything: true } });
+      if (r.ok) metas[x.id] = resumirMeta((await r.json()).meta);
+    } catch { /* fica o que o Stremio diz */ }
   }));
   acertarVezes(vistos, metas);
+  acertarEpisodios(series, metas);
 }
 
 // ——— Stremio: a biblioteca ———

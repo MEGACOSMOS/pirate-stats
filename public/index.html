@@ -139,12 +139,12 @@
 
       <div class="grelha">
         <article class="cartao">
-          <div class="cabeca"><div><h2 data-t="g_destaques">Cinema</h2></div></div>
+          <div class="cabeca"><div><h2 data-t="g_destaques">Cinema</h2><span class="tag" id="tag-cinema"></span></div></div>
           <div class="destaques" id="destaques"></div>
         </article>
 
         <article class="cartao" id="cartao-series" hidden>
-          <div class="cabeca"><div><h2 data-t="g_series">Séries mais vistas</h2><p id="t-series"></p></div></div>
+          <div class="cabeca"><div><h2 data-t="g_series">Séries mais vistas</h2><span class="tag" id="tag-series"></span><p id="t-series"></p></div></div>
           <div class="filmes" id="series"></div>
           <div class="mais"><button class="botao fantasma" id="ver-mais-series" hidden data-t="ver_mais">Mostrar mais</button></div>
         </article>
@@ -197,9 +197,13 @@
         </article>
 
         <article class="cartao">
-          <div class="cabeca"><div><h2 data-t="g_lista">Todos os filmes que viste</h2><p id="t-lista"></p></div></div>
-          <div class="filtros">
-            <input type="search" id="procurar" data-t-ph="procurar" data-t-aria="procurar_aria" placeholder="Procurar um filme, realizador…" aria-label="Procurar">
+          <div class="cabeca com-icone">
+            <div><h2 data-t="g_lista">Todos os filmes que viste</h2><span class="tag" id="tag-lista"></span><p id="t-lista"></p></div>
+            <button type="button" class="botao fantasma icone" id="abrir-filtros" aria-expanded="false" aria-controls="filtros" data-t-aria="filtros" data-t-dica="filtros" aria-label="Filtros" title="Filtros">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
+            </button>
+          </div>
+          <div class="filtros" id="filtros" hidden>
             <select id="ordem" data-t-aria="ordenar" aria-label="Ordenar">
               <option value="recentes" data-t="ordem_recentes">Mais recentes</option>
               <option value="antigos" data-t="ordem_antigos">Mais antigos</option>
@@ -210,7 +214,6 @@
             </select>
             <select id="filtro-genero" data-t-aria="genero_aria" aria-label="Género"></select>
             <select id="filtro-ano" data-t-aria="ano_aria" aria-label="Ano em que viste"></select>
-            <button class="botao fantasma" id="descarregar" type="button" data-t="descarregar">Descarregar (Excel)</button>
           </div>
           <div class="filmes" id="lista"></div>
           <div class="mais"><button class="botao fantasma" id="ver-mais" hidden data-t="ver_mais">Mostrar mais</button></div>
@@ -219,7 +222,7 @@
     </section>
   </main>
 
-  <footer data-t="rodape">Dados do teu Stremio e do Cinemeta; fotografias da Wikipédia. Esta página não é do Stremio.</footer>
+  <footer data-t="rodape">Dados do teu Stremio, do Cinemeta e da Wikidata; fotografias da Wikipédia. Esta página não é do Stremio.</footer>
 
   <div id="dica" role="tooltip" hidden></div>
 

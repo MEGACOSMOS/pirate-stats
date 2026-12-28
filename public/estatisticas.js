@@ -7,10 +7,19 @@ const DIAS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const posterDe = (id) => `https://images.metahub.space/poster/medium/${id}/img`;
 export const fundoDe = (id) => `https://images.metahub.space/background/medium/${id}/img`;
 
+const DIA = 86400000;
 const instante = (v) => {
   const t = typeof v === 'string' && v ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? t : null;
 };
+
+// O id de um título é o do IMDb ("tt…"), que é o que o Cinemeta conhece. Há catálogos
+// com outros ids (o do TMDB: "tmdb:603") mas cujos vídeos têm o do IMDb, que fica no
+// registo: com ele, o título tem detalhes e não conta duas vezes se também foi visto a
+// partir de outro catálogo. idApp é o id do catálogo, para o abrir na aplicação.
+const IMDB = /^tt\d+$/;
+export const imdbDoEpisodio = (video) => /^(tt\d+):\d+:\d+/.exec(video || '')?.[1] || null; // "tt0903747:5:16"
+const identidade = (id, imdb) => (!IMDB.test(id) && IMDB.test(imdb || '') ? { id: imdb, idApp: id } : { id });
 
 // Quantas vezes um filme foi visto. Regras do Stremio (stremio-core):
 // - "visto" é só timesWatched > 0 (LibraryItem::watched). O flaggedWatched não
@@ -44,15 +53,16 @@ export function acertarVezes(vistos, metas = {}) {
 // ficaram a meio. Contam também os filmes que já foram tirados da biblioteca,
 // porque o histórico continua lá.
 export function lerBiblioteca(itens) {
-  const vistos = [];
-  const porAcabar = [];
+  const vistos = new Map();
+  const porAcabar = new Map();
   for (const i of Array.isArray(itens) ? itens : []) {
     if (!i || i.type !== 'movie' || typeof i._id !== 'string') continue;
     const s = i.state || {};
+    const quem = identidade(i._id, i.behaviorHints?.defaultVideoId);
     const filme = {
-      id: i._id,
-      nome: i.name || i._id,
-      poster: i.poster || (i._id.startsWith('tt') ? posterDe(i._id) : null),
+      ...quem,
+      nome: i.name || quem.id,
+      poster: i.poster || (quem.id.startsWith('tt') ? posterDe(quem.id) : null),
       vezes: vezesVisto(s),
       marcado: s.timesWatched || 0,
       quando: instante(s.lastWatched),
@@ -60,12 +70,18 @@ export function lerBiblioteca(itens) {
       duracao: s.duration || 0,
       tempoReal: s.overallTimeWatched || 0,
       progresso: s.duration ? Math.min(1, (s.timeOffset || 0) / s.duration) : 0,
+      // Passou os 70 % a dar no leitor (true) ou foi só marcado à mão (false)? O Nuvio não o diz (null).
+      reproduzido: s.overallTimeWatched == null ? null : s.overallTimeWatched > 0 && s.flaggedWatched !== 0,
     };
-    if (filme.vezes > 0) vistos.push(filme);
-    else if ((s.timeOffset || 0) > 0 && (!i.removed || i.temp)) porAcabar.push(filme);
+    const { id } = filme;
+    if (filme.vezes > 0) vistos.set(id, vistos.has(id) ? juntarFilme(vistos.get(id), filme) : filme);
+    else if ((s.timeOffset || 0) > 0 && (!i.removed || i.temp)) {
+      if (!porAcabar.has(id) || maisRecenteQue(filme, porAcabar.get(id))) porAcabar.set(id, filme);
+    }
   }
-  semDataCerta(vistos);
-  return { vistos: vistos.sort(maisRecente), porAcabar: porAcabar.sort(maisRecente) };
+  const lista = [...vistos.values()];
+  semDataCerta(lista);
+  return { vistos: lista.sort(maisRecente), porAcabar: [...porAcabar.values()].filter((f) => !vistos.has(f.id)).sort(maisRecente) };
 }
 
 // Filmes sem data de visualização no fim; entre eles, a ordem é a da data
@@ -89,27 +105,41 @@ const maisTarde = (x, y) => (x && y ? Math.max(x, y) : x || y || null);
 const maisCedo = (x, y) => (x && y ? Math.min(x, y) : x || y || null);
 const nomeDe = (a, b) => [a.nome, b.nome].find((n) => n && n !== a.id) || a.nome;
 const maisRecenteQue = (x, y) => (!!x.quando - !!y.quando || (x.quando || x.dataStremio || 0) - (y.quando || y.dataStremio || 0)) > 0;
+// O que é igual ao juntar dois registos do mesmo filme ou da mesma série.
+const juntarComum = (a, b) => {
+  const { app, idApp } = maisRecenteQue(b, a) ? b : a;
+  const quando = maisTarde(a.quando, b.quando);
+  return {
+    ...a,
+    app,
+    idApp,
+    nome: nomeDe(a, b),
+    poster: a.poster || b.poster,
+    quando,
+    dataStremio: quando ? undefined : maisTarde(a.dataStremio, b.dataStremio),
+    adicionado: maisCedo(a.adicionado, b.adicionado),
+    duracao: Math.max(a.duracao, b.duracao),
+    tempoReal: (a.tempoReal || 0) + (b.tempoReal || 0),
+    reproduzido: a.reproduzido || b.reproduzido,
+  };
+};
+// Na mesma conta, um filme pode ter dois registos (de catálogos diferentes): o tempo a
+// dar dos dois soma-se, e é por ele que se sabe se foi visto mais do que uma vez.
+const juntarFilme = (a, b) => {
+  const f = juntarComum(a, b);
+  f.marcado = Math.max(a.marcado || 0, b.marcado || 0);
+  f.vezes = Math.max(a.vezes, b.vezes, vezesVisto({ timesWatched: f.marcado, duration: f.duracao, overallTimeWatched: f.tempoReal }));
+  return f;
+};
 
 export function juntarContas(contas) {
   const vistos = new Map();
   const porAcabar = new Map();
   for (const [conta, { vistos: v = [] }] of Object.entries(contas)) {
-    for (const f of v) {
+    for (const x of v) {
+      const f = { ...x, em: [conta], app: conta };
       const a = vistos.get(f.id);
-      vistos.set(f.id, !a ? { ...f, em: [conta], app: conta } : {
-        ...a,
-        app: maisRecenteQue(f, a) ? conta : a.app,
-        nome: nomeDe(a, f),
-        poster: a.poster || f.poster,
-        vezes: Math.max(a.vezes, f.vezes),
-        marcado: Math.max(a.marcado || 0, f.marcado || 0),
-        quando: maisTarde(a.quando, f.quando),
-        dataStremio: maisTarde(a.dataStremio, f.dataStremio),
-        adicionado: maisCedo(a.adicionado, f.adicionado),
-        duracao: Math.max(a.duracao, f.duracao),
-        tempoReal: a.tempoReal + f.tempoReal,
-        em: [...a.em, conta],
-      });
+      vistos.set(f.id, a ? { ...juntarFilme(a, f), em: [...a.em, conta] } : f);
     }
   }
   for (const [conta, { porAcabar: p = [] }] of Object.entries(contas)) {
@@ -122,7 +152,6 @@ export function juntarContas(contas) {
         : { ...f, em: [conta], app: conta });
     }
   }
-  for (const f of vistos.values()) if (f.quando) delete f.dataStremio;
   return { vistos: [...vistos.values()].sort(maisRecente), porAcabar: [...porAcabar.values()].sort(maisRecente), series: juntarSeries(contas) };
 }
 
@@ -132,7 +161,9 @@ export function juntarContas(contas) {
 // hora. Conta como lote uma série de 3 ou mais filmes com menos de 10 minutos
 // entre cada um, ou 2 filmes com menos de 1 minuto. Dois filmes a 15 minutos
 // (acabar um e reabrir outro já visto) mantêm as datas: o primeiro foi mesmo
-// visto àquela hora.
+// visto àquela hora. No Stremio sabe-se quais estiveram a dar no leitor
+// (reproduzido): se for só um, a data é a de quando se viu e fica; os marcados à
+// mão, basta estarem a menos de 10 minutos de outro para não terem data certa.
 const LOTE_INTERVALO = 10 * 60 * 1000;
 const LOTE_MINIMO = 3;
 const PAR_INTERVALO = 60 * 1000;
@@ -143,8 +174,12 @@ function semDataCerta(vistos, intervalo = LOTE_INTERVALO) {
   const duvidosos = new Set();
   let serie = comData.slice(0, 1);
   const fecharSerie = () => {
+    if (serie.length < 2) return;
     const parColado = serie.length === 2 && serie[1].quando - serie[0].quando < PAR_INTERVALO;
-    if (serie.length >= LOTE_MINIMO || parColado) for (const f of serie) duvidosos.add(f);
+    const outros = serie.filter((f) => f.reproduzido !== false);
+    const soUmADar = outros.length === 1 && outros[0].reproduzido;
+    for (const f of serie) if (f.reproduzido === false) duvidosos.add(f);
+    if ((serie.length >= LOTE_MINIMO || parColado) && !soUmADar) for (const f of outros) duvidosos.add(f);
   };
   for (let i = 1; i < comData.length; i++) {
     if (comData[i].quando - comData[i - 1].quando < intervalo) serie.push(comData[i]);
@@ -160,12 +195,28 @@ function semDataCerta(vistos, intervalo = LOTE_INTERVALO) {
 // ——— Séries ———
 //
 // De cada série conta-se quantos episódios diferentes foram vistos:
-// { id, tipo: 'series', nome, poster, episodios, quando, adicionado, duracao,
-//   leituras: [{ episodios, quando, datas }] }, uma leitura por conta.
+// { id, tipo: 'series', nome, poster, episodios, vezes, quando, adicionado, duracao,
+//   tempoReal, leituras: [{ episodios, quando, datas }] }, uma leitura por conta.
 // - O Stremio guarda que episódios foram vistos, mas uma só data por série, a da
 //   última vez que se viu (datas: null). Por isso, num ano, a série conta com
 //   todos os seus episódios se essa data for desse ano — a regra dos filmes.
 // - O Nuvio guarda a data de cada episódio (datas: [ms, …]), e aí o ano é exato.
+//
+// O que o Stremio grava em cada caso (stremio-core, library_item.rs e player.rs):
+// - ver um episódio até aos 70 %: um bit, timesWatched + 1 e a data desse momento;
+// - marcar um episódio ou uma temporada: só os bits. A data passa a ser a de ESTREIA
+//   do episódio, se for mais recente do que a que lá estava, ou fica a de quando a
+//   série foi para a biblioteca: não diz quando foi vista;
+// - marcar a série inteira, no menu da biblioteca: timesWatched + 1 e a data de
+//   agora, sem bits. Os episódios são os que já tinham estreado (acertarEpisodios),
+//   e a data também não diz quando foram vistos;
+// - ao mudar de episódio, soma outra vez a overallTimeWatched o tempo do anterior,
+//   que já lá estava: o tempo a dar é metade do que lá está, contando com o do
+//   último episódio (timeWatched), que ainda só foi somado uma vez.
+
+// As datas de estreia são horas certas ou os primeiros minutos do dia, sem
+// milésimos; as do leitor têm segundos e milésimos.
+const pareceEstreia = (t) => t % 60000 === 0 || (t % 1000 === 0 && t % DIA < 3600000);
 
 // Os episódios vistos no Stremio (state.watched) vêm como "<id do último>:<n>:<bits>":
 // um bit por episódio, comprimidos com zlib e em base64 (stremio-watched-bitfield).
@@ -183,29 +234,59 @@ export async function lerSeries(itens) {
   const lidas = await Promise.all((Array.isArray(itens) ? itens : []).map(async (i) => {
     if (!i || !eSerie(i.type) || typeof i._id !== 'string') return null;
     const s = i.state || {};
+    const contador = s.timesWatched || 0;
+    const tempo = ((s.overallTimeWatched || 0) + (s.timeWatched || 0)) / 2;
+    const reproduzido = tempo > 0 || (s.timeOffset || 0) > 1 || contador > 1; // ou só marcada à mão
+    let bits = null;
+    if (s.watched) try { bits = await contarEpisodios(s.watched); } catch { /* fica o contador */ }
     // Sem os bits (registos antigos), vale o contador, que sobe um por episódio.
-    let episodios = s.timesWatched || 0;
-    if (s.watched) try { episodios = await contarEpisodios(s.watched); } catch { /* fica o contador */ }
-    if (!episodios) return null;
+    const episodios = bits ?? contador;
+    const inteira = !bits && contador === 1 && !reproduzido;
+    if (!episodios && !inteira) return null;
+    const data = instante(s.lastWatched);
+    const certa = reproduzido && contador > 0 && data && !pareceEstreia(data);
+    const quem = identidade(i._id, imdbDoEpisodio(s.video_id) || imdbDoEpisodio(s.watched));
     return {
-      id: i._id,
+      ...quem,
       tipo: 'series',
-      nome: i.name || i._id,
-      poster: i.poster || (i._id.startsWith('tt') ? posterDe(i._id) : null),
-      episodios,
-      quando: instante(s.lastWatched),
+      nome: i.name || quem.id,
+      poster: i.poster || (quem.id.startsWith('tt') ? posterDe(quem.id) : null),
+      episodios: Math.max(1, episodios),
+      // Cada episódio visto outra vez também sobe o contador: ~2 por episódio = vista duas
+      // vezes. (Só um a mais pode ser o de marcar a série inteira.)
+      vezes: contador - episodios > 1 ? Math.max(1, Math.floor(contador / Math.max(1, episodios) + 0.25)) : 1,
+      inteira: inteira ? data || Date.now() : null, // quando foi marcada
+      quando: certa ? data : null,
+      dataStremio: certa ? null : data,
       adicionado: instante(i._ctime),
       duracao: s.duration || 0,
+      tempoReal: tempo,
+      reproduzido,
     };
   }));
-  const series = lidas.filter(Boolean);
+  const porId = new Map();
+  for (const s of lidas) if (s) porId.set(s.id, porId.has(s.id) ? juntarSerie(porId.get(s.id), s) : s);
+  const series = [...porId.values()];
   semDataCerta(series, LOTE_EPISODIOS);
-  for (const s of series) s.leituras = [{ episodios: s.episodios, quando: s.quando, datas: null }];
+  for (const s of series) s.leituras = [{ episodios: s.episodios, quando: s.quando, datas: null, ...(s.inteira && { inteira: s.inteira }) }];
+  return series.sort(maisEpisodios);
+}
+
+// As séries marcadas por inteiro contam os episódios que já tinham estreado quando
+// foram marcadas (metas[id].e, do Cinemeta). Muda as séries.
+export function acertarEpisodios(series, metas = {}) {
+  for (const s of series) {
+    if (!s.leituras.some((l) => l.inteira)) continue;
+    for (const l of s.leituras) {
+      if (l.inteira) l.episodios = Math.max(1, (metas[s.id]?.e || []).filter((dia) => dia * DIA <= l.inteira).length);
+    }
+    s.episodios = Math.max(...s.leituras.map((l) => l.episodios));
+  }
   return series.sort(maisEpisodios);
 }
 
 // Séries de uma conta que guarda a data de cada episódio (o Nuvio):
-// [{ id, nome, poster, adicionado, duracao, datas: [ms ou null, …] }]. Uma
+// [{ id, idApp, nome, poster, adicionado, duracao, datas: [ms ou null, …] }]. Uma
 // temporada marcada de uma vez fica sem datas, como os filmes marcados em lote.
 export function lerSeriesComDatas(lista) {
   const episodios = lista.flatMap((s) => s.datas.map((quando) => ({ s, quando })));
@@ -216,8 +297,8 @@ export function lerSeriesComDatas(lista) {
     const datas = certas.get(s).sort((a, b) => a - b);
     const quando = datas[datas.length - 1] || null;
     return {
-      id: s.id, tipo: 'series', nome: s.nome || s.id, poster: s.poster || (s.id.startsWith('tt') ? posterDe(s.id) : null),
-      episodios: s.datas.length, quando, adicionado: maisCedo(s.adicionado, datas[0]), duracao: s.duracao || 0,
+      id: s.id, idApp: s.idApp, tipo: 'series', nome: s.nome || s.id, poster: s.poster || (s.id.startsWith('tt') ? posterDe(s.id) : null),
+      episodios: s.datas.length, vezes: 1, quando, adicionado: maisCedo(s.adicionado, datas[0]), duracao: s.duracao || 0, tempoReal: 0,
       leituras: [{ episodios: s.datas.length, quando, datas }],
     };
   }).sort(maisEpisodios);
@@ -227,23 +308,20 @@ const maisEpisodios = (a, b) => b.episodios - a.episodios || maisRecente(a, b);
 
 // Uma série que está nas duas contas conta uma vez, com o maior número de
 // episódios (não se somam: os episódios importados de uma para a outra repetiam-se).
+const juntarSerie = (a, b) => ({
+  ...juntarComum(a, b),
+  episodios: Math.max(a.episodios, b.episodios),
+  vezes: Math.max(a.vezes || 1, b.vezes || 1),
+  inteira: a.inteira && b.inteira ? Math.max(a.inteira, b.inteira) : null,
+});
+
 function juntarSeries(contas) {
   const series = new Map();
   for (const [conta, { series: lista = [] }] of Object.entries(contas)) {
-    for (const s of lista) {
+    for (const x of lista) {
+      const s = { ...x, em: [conta], app: conta };
       const a = series.get(s.id);
-      series.set(s.id, !a ? { ...s, em: [conta], app: conta } : {
-        ...a,
-        app: maisRecenteQue(s, a) ? conta : a.app,
-        nome: nomeDe(a, s),
-        poster: a.poster || s.poster,
-        episodios: Math.max(a.episodios, s.episodios),
-        quando: maisTarde(a.quando, s.quando),
-        adicionado: maisCedo(a.adicionado, s.adicionado),
-        duracao: Math.max(a.duracao, s.duracao),
-        leituras: [...a.leituras, ...s.leituras],
-        em: [...a.em, conta],
-      });
+      series.set(s.id, a ? { ...juntarSerie(a, s), leituras: [...a.leituras, ...s.leituras], em: [...a.em, conta] } : s);
     }
   }
   return [...series.values()].sort(maisEpisodios);
@@ -266,7 +344,8 @@ export function resumoSeries(series, metas = {}) {
   return {
     total: series.length,
     episodios: series.reduce((n, s) => n + s.episodios, 0),
-    minutos: series.reduce((n, s) => n + s.episodios * s.minutos, 0),
+    minutos: series.reduce((n, s) => n + s.episodios * s.minutos * (s.vezes || 1), 0),
+    tempoReal: series.reduce((n, s) => n + (s.tempoReal || 0), 0),
     desde: series.reduce((d, s) => maisCedo(d, s.adicionado), null),
     lista: series,
   };
@@ -345,35 +424,67 @@ export function resumoBase(vistos, { fuso = 'UTC', agora = Date.now() } = {}) {
   };
 }
 
-// Do "142 min" (ou "2h 22min") do Cinemeta a minutos.
+// Do "142 min" (ou "2h 22min", ou "57S min") do Cinemeta a minutos.
 export function minutos(texto) {
   if (!texto) return 0;
   const h = /(\d+)\s*h/i.exec(texto);
-  const m = /(\d+)\s*min/i.exec(texto);
+  const m = /(\d+)\s*s?\s*min/i.exec(texto);
   return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) || (/^\s*(\d+)\s*$/.test(texto) ? +texto : 0);
 }
 
-// Detalhes de um filme no Cinemeta, reduzidos ao que as contas usam.
+// Alguns nomes vêm com entidades de HTML ("Jack O&apos;Connell").
+const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const semEntidades = (x) => String(x).replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (tudo, dec, hex, nome) => {
+  if (nome) return ENTIDADES[nome.toLowerCase()] ?? tudo;
+  const n = dec ? Number(dec) : parseInt(hex, 16);
+  return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : tudo;
+});
+
+// O mesmo género e o mesmo país com nomes diferentes (há títulos com os do TMDB).
+const GENEROS_IGUAIS = {
+  'Science Fiction': ['Sci-Fi'], 'Sci-Fi & Fantasy': ['Sci-Fi', 'Fantasy'], 'Action & Adventure': ['Action', 'Adventure'],
+  'War & Politics': ['War'], Kids: ['Family'], Reality: ['Reality-TV'], Talk: ['Talk-Show'], 'TV Movie': [],
+};
+const PAISES_IGUAIS = {
+  USA: 'United States', 'United States of America': 'United States', UK: 'United Kingdom', Korea: 'South Korea',
+  Czechia: 'Czech Republic', 'Russian Federation': 'Russia', 'Federal Republic of Yugoslavia': 'Yugoslavia',
+};
+
+// Uma minissérie com a duração de todos os episódios juntos ("Pride and Prejudice",
+// 327 min, 6 episódios): nenhum episódio tem duas horas e meia.
+const minutosPorEpisodio = (m, episodios) => (episodios > 1 && m >= 150 && m / episodios >= 20 ? Math.round(m / episodios) : m);
+
+// Detalhes de um filme ou de uma série no Cinemeta, reduzidos ao que as contas usam.
+// Nas séries, "e" são os dias (desde 1970) em que estrearam os episódios.
 export function resumirMeta(meta) {
   if (!meta) return {};
-  const lista = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : []).filter(Boolean);
+  const lista = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : []).filter(Boolean).map(semEntidades);
+  const unicos = (v) => [...new Set(v)];
   const ano = parseInt(meta.year || meta.releaseInfo, 10);
   const nota = parseFloat(meta.imdbRating);
+  const episodios = (Array.isArray(meta.videos) ? meta.videos : []).filter((v) => v?.season > 0);
+  const estreias = episodios.map((v) => instante(v.released || v.firstAired)).filter(Boolean).map((t) => Math.floor(t / DIA)).sort((a, b) => a - b);
   return {
-    n: meta.name || undefined,
+    n: meta.name ? semEntidades(meta.name) : undefined,
     a: Number.isFinite(ano) ? ano : undefined,
-    g: lista(meta.genres || meta.genre),
-    d: lista(meta.director),
-    c: lista(meta.cast).slice(0, 6),
-    p: lista(meta.country),
+    g: unicos(lista(meta.genres || meta.genre).flatMap((g) => GENEROS_IGUAIS[g] || g)),
+    d: unicos(lista(meta.director)),
+    c: unicos(lista(meta.cast)).slice(0, 6),
+    p: unicos(lista(meta.country).map((p) => PAISES_IGUAIS[p] || p)),
     r: Number.isFinite(nota) && nota > 0 ? nota : undefined,
-    m: minutos(meta.runtime) || undefined,
+    m: minutosPorEpisodio(minutos(meta.runtime), episodios.length) || undefined,
+    e: estreias.length ? estreias : undefined,
   };
 }
 
+// O ano de estreia. O Cinemeta dá muitas vezes o ano em que o filme chegou aos Estados
+// Unidos ("City of God", 2004): vale o mais antigo entre esse e o da primeira
+// apresentação, na Wikidata (metas[id].w, de anos.js).
+const anoDe = (m) => (m.w && !(m.a < m.w) ? m.w : m.a);
+
 // Junta a um filme ou a uma série o que o Cinemeta sabe dele.
 const comDetalhes = (x, m) => Object.assign(x, {
-  ano: m.a, nota: m.r, generos: m.g || [], realizadores: m.d || [], elenco: m.c || [], paises: m.p || [],
+  ano: anoDe(m), nota: m.r, generos: m.g || [], realizadores: m.d || [], elenco: m.c || [], paises: m.p || [],
 });
 
 // Géneros, décadas, realizadores, atores e países dos títulos (já com os detalhes),

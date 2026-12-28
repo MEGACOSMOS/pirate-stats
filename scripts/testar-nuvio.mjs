@@ -54,6 +54,7 @@ confere('nome e capa da biblioteca', [porId.tt0068646.nome, porId.tt0068646.post
 confere('duração vem do progresso', porId.tt0111161.duracao, 8520000);
 confere('cada filme conta uma vez', lidos.map((f) => f.vezes), [1, 1]);
 confere('sem tempo a dar', lidos.map((f) => f.tempoReal), [0, 0]);
+confere('não se sabe se foi a dar ou marcado', lidos.map((f) => f.reproduzido), [null, null]);
 confere('a meio', porAcabar.map((f) => [f.id, Math.round(f.progresso * 100)]), [['tt0133093', 40]]);
 
 const r = resumoBase(lidos, { fuso: 'UTC', agora: Date.UTC(2026, 5, 1) });
@@ -65,6 +66,26 @@ const lote = Array.from({ length: 4 }, (_, i) => ({
 }));
 const doLote = lerBiblioteca(bibliotecaDoNuvio({ vistos: lote })).vistos;
 confere('lote importado fica sem data', doLote.map((f) => f.quando), [null, null, null, null]);
+
+// Dos catálogos do TMDB vem o id dele; o do IMDb está no vídeo que esteve a dar.
+const tmdb = {
+  vistos: [
+    { content_id: 'tmdb:603', content_type: 'movie', title: 'The Matrix', season: null, episode: null, watched_at: dia(16) },
+    { content_id: 'tmdb:13', content_type: 'movie', title: 'Forrest Gump', season: null, episode: null, watched_at: dia(17) }, // nunca esteve a dar: fica com o id que tem
+    { content_id: 'tt0133093', content_type: 'movie', title: 'The Matrix', season: null, episode: null, watched_at: dia(18) },
+    { content_id: 'tmdb:1396', content_type: 'series', title: 'Breaking Bad', season: 1, episode: 1, watched_at: dia(19) },
+    { content_id: 'tmdb:1396', content_type: 'series', title: 'Breaking Bad', season: 1, episode: 2, watched_at: dia(20) },
+    { content_id: 'tt0903747', content_type: 'series', title: 'Breaking Bad', season: 1, episode: 2, watched_at: dia(21) },
+  ],
+  progresso: [
+    { content_id: 'tmdb:603', content_type: 'movie', video_id: 'tt0133093', season: null, episode: null, position: 0, duration: 2 * H, last_watched: dia(16) },
+    { content_id: 'tmdb:1396', content_type: 'series', video_id: 'tt0903747:1:2', season: 1, episode: 2, position: 0, duration: 2800000, last_watched: dia(20) },
+  ],
+};
+const doTmdb = lerBiblioteca(bibliotecaDoNuvio(tmdb)).vistos;
+confere('TMDB: o mesmo filme com dois ids conta uma vez', doTmdb.map((f) => [f.id, f.idApp, f.quando]), [['tt0133093', undefined, dia(18)], ['tmdb:13', undefined, dia(17)]]);
+confere('TMDB: guarda o id do catálogo, para abrir na aplicação', lerBiblioteca(bibliotecaDoNuvio({ ...tmdb, vistos: tmdb.vistos.slice(0, 1) })).vistos.map((f) => [f.id, f.idApp]), [['tt0133093', 'tmdb:603']]);
+confere('TMDB: os episódios da mesma série juntam-se', lerSeriesComDatas(seriesDoNuvio(tmdb)).map((s) => [s.id, s.idApp, s.episodios, s.duracao]), [['tt0903747', 'tmdb:1396', 2, 2800000]]);
 
 // ——— As duas contas juntas: um filme que está nas duas conta uma vez ———
 const doStremio = (id, nome, estado) => ({
@@ -128,16 +149,18 @@ confere('séries: duração do episódio e capa', [bb.duracao, ch.poster], [2800
 
 // ——— Séries: no Stremio, os episódios vêm em bits e há uma só data ———
 const serie = (id, name, estado, type = 'series') => ({ ...doStremio(id, name, estado), type });
+const s = 12345; // as datas do leitor têm segundos e milésimos (as horas certas são de estreias)
 const seriesStremio = await lerSeries([
   // O exemplo dos testes do próprio Stremio: 5 episódios vistos.
-  serie('tt2934286', 'Halo', { timesWatched: 9, watched: 'tt2934286:1:5:5:eJyTZwAAAEAAIA==', lastWatched: new Date(dia(11)).toISOString() }),
-  serie('tt0903747', 'Breaking Bad', { timesWatched: 2, lastWatched: new Date(dia(3)).toISOString() }), // registo antigo: vale o contador
+  serie('tt2934286', 'Halo', { timesWatched: 9, watched: 'tt2934286:1:5:5:eJyTZwAAAEAAIA==', lastWatched: new Date(dia(11) + s).toISOString() }),
+  serie('tt0903747', 'Breaking Bad', { timesWatched: 2, lastWatched: new Date(dia(3) + s).toISOString() }), // registo antigo: vale o contador
   serie('kitsu:1', 'Cowboy Bebop', { timesWatched: 4, watched: 'estragado', lastWatched: '' }, 'anime'),
   serie('tt0944947', 'Game of Thrones', { timesWatched: 0, watched: null }), // só na biblioteca
   doStremio('tt0133093', 'The Matrix', { timesWatched: 1 }),
 ]);
 confere('séries do Stremio: episódios', seriesStremio.map((s) => [s.nome, s.episodios]), [['Halo', 5], ['Cowboy Bebop', 4], ['Breaking Bad', 2]]);
 confere('séries do Stremio: contam no ano da última vez', [episodiosEm(seriesStremio[0], 2026), episodiosEm(seriesStremio[0], 2025), episodiosEm(seriesStremio[1], 2026)], [5, 0, 0]);
+confere('séries do Stremio: vezes, pelos episódios vistos outra vez', seriesStremio.map((x) => x.vezes), [2, 1, 1]);
 confere('sem biblioteca não há séries', await lerSeries(null), []);
 
 const seriesJuntas = juntarContas({ stremio: { ...noStremio, series: seriesStremio }, nuvio: { ...noNuvio, series: seriesNuvio } }).series;

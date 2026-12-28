@@ -7,7 +7,7 @@ import { DE_OUTRO } from '../public/textos-partilha.js';
 const base = textos('pt');
 // Ferramentas com argumentos próprios (datas, códigos…), testadas à parte mais abaixo.
 const FERRAMENTAS = new Set(['mesAno', 'dataLonga', 'genero', 'pais', 'periodo', 'hora', 'noDia', 'numero', 'decimal']);
-const TAMANHOS = { c_vazio: 4, c_painel: 5, c_sessao: 6, ordens: 4, csv_colunas: 9, meses: 12, mesesCurtos: 12, dias: 7, diasCurtos: 7, periodos: 4, retro_eixos: 5 };
+const TAMANHOS = { c_vazio: 4, c_painel: 5, c_sessao: 6, ordens: 4, meses: 12, mesesCurtos: 12, dias: 7, diasCurtos: 7, periodos: 4, retro_eixos: 5 };
 let falhas = 0;
 const falha = (l, msg) => { falhas++; console.log(`FALHA [${l}] ${msg}`); };
 
@@ -33,7 +33,12 @@ for (const l of Object.keys(LINGUAS)) {
   for (let d = 0; d < 7; d++) if (!t.noDia(d)) falha(l, `noDia(${d}) vazio`);
   for (const h of [3, 9, 15, 22]) if (!t.periodo(h) || !t.hora(h)) falha(l, `hora/período ${h} vazio`);
   if (t.genero('Drama') === undefined || t.genero('Sci-Fi') === 'Sci-Fi' && !['en', 'pl'].includes(l)) falha(l, `géneros por traduzir`);
-  if (t.pais('Soviet Union') === 'Soviet Union' && l !== 'en') falha(l, 'países antigos por traduzir');
+  if (t.genero('Soap') === undefined) falha(l, 'géneros por traduzir');
+  for (const p of ['Soviet Union', 'Czechoslovakia', 'East Germany', 'Serbia and Montenegro']) if (!t.pais(p) || t.pais(p) === p && l !== 'en') falha(l, `país antigo por traduzir: ${p}`);
+  // Países que não estão na nossa lista, ou com outro nome: o navegador sabe-os.
+  const soltos = ['Iraq', 'Namibia', 'Occupied Palestinian Territory', 'Bosnia and Herzegovina', 'Hong Kong'].map(t.pais);
+  if (soltos.some((x) => !x || x.length > 24 || /Occupied|,|\(/.test(x)) || soltos[1] === 'Namibia' && !['en', 'es', 'it', 'de'].includes(l) && l !== 'pl') falha(l, `países: ${soltos.join(' · ')}`);
+  if (t.pais('Atlântida') !== 'Atlântida') falha(l, 'um país desconhecido devia ficar como vem');
   if (!t.pais('Germany') || t.pais('Germany') === 'Germany' && l !== 'en') falha(l, `país não traduzido: ${t.pais('Germany')}`);
   console.log(`${l.padEnd(2)} ${LINGUAS[l].padEnd(22)} ${t.filmes(1)} · ${t.filmes(3)} · ${t.filmes(25)} · ${t.vezes(2)} · ${t.decada(1990)} · ${t.noDia(4)} · ${t.genero('Comedy')} · ${t.pais('Germany')} · ${t.mesAno('2026-03')}`);
 }

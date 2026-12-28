@@ -1,7 +1,8 @@
 // O painel: entrar na conta do Stremio ou do Nuvio, ler a biblioteca, ir
 // buscar os detalhes de cada filme e série ao Cinemeta e desenhar as estatísticas.
 
-import { lerBiblioteca, lerSeries, lerSeriesComDatas, juntarContas, acertarVezes, resumoCompleto, resumoSeries, resumoGeral, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
+import { lerBiblioteca, lerSeries, lerSeriesComDatas, juntarContas, acertarVezes, acertarEpisodios, resumoCompleto, resumoSeries, resumoGeral, maisRecente, maisAntigo, resumirMeta, partes, horasDe, anoDaRetrospetiva, retrospetiva } from '/estatisticas.js';
+import { anosDeEstreia } from '/anos.js';
 import { prepararRetrospetiva, abrirRetrospetiva } from '/retrospetiva.js';
 import { procurarPessoas, perfilDaPessoa, chavePessoa } from '/pessoas.js';
 import { textos, linguaDe, LINGUAS } from '/textos.js';
@@ -18,7 +19,7 @@ const CINEMETA = 'https://v3-cinemeta.strem.io/meta/';
 const CHAVE_SESSAO = 'mv-sessao'; // a do Stremio
 const CHAVE_NUVIO = 'mv-sessao-nuvio';
 const CHAVE_VISTA = 'mv-vista'; // com as duas contas: 'juntos', 'stremio' ou 'nuvio'
-const CHAVE_METAS = 'mv-metas-v1';
+const CHAVE_METAS = 'mv-metas-v2';
 const CHAVE_PESSOAS = 'mv-pessoas-v1';
 const CHAVE_LINGUA = 'mv-lingua';
 
@@ -31,7 +32,6 @@ const guardado = {
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const duracao = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}min` : `${min} min`);
-const semAcentos = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 // /<cfg>/configure é o que o Stremio abre no botão "Configurar" da extensão.
 const caminho = location.pathname.split('/').filter(Boolean);
@@ -54,7 +54,7 @@ let t = base;
 // por isso estas frases servem para o Nuvio trocando só o nome. A exceção é o
 // polaco "ze Stremio", que com o Nuvio é "z Nuvio".
 const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes',
-  'abrir_stremio', 'continuar_stremio', 'rodape', 'erro_ligacao', 'erro_recarregar', 'erro_sessao', 'csv_ficheiro',
+  'abrir_stremio', 'continuar_stremio', 'rodape', 'erro_ligacao', 'erro_recarregar', 'erro_sessao',
   'juntar_conta'];
 const comNomeNuvio = (x) => (typeof x === 'function'
   ? (...a) => comNomeNuvio(x(...a))
@@ -99,8 +99,8 @@ function aplicarTextos() {
     if (chave.endsWith('_html')) el.innerHTML = tx[chave];
     else el.textContent = tx[chave];
   }
-  for (const el of document.querySelectorAll('[data-t-ph]')) el.placeholder = t[el.dataset.tPh];
   for (const el of document.querySelectorAll('[data-t-aria]')) el.setAttribute('aria-label', t[el.dataset.tAria]);
+  for (const el of document.querySelectorAll('[data-t-dica]')) el.title = t[el.dataset.tDica];
   if (ultimoErro) erroEntrada(...ultimoErro);
   if (ultimoErroPerfil) erroPerfil(ultimoErroPerfil);
 }
@@ -599,30 +599,76 @@ async function terminarNuvio(s) {
 
 // ——— Cinemeta: géneros, realizadores, notas… ———
 
-async function detalhes(titulos) {
-  const cache = guardado.ler(CHAVE_METAS) || {};
-  const tipos = new Map(titulos.filter((x) => /^tt\d+$/.test(x.id)).map((x) => [x.id, x.tipo || 'movie']));
-  const fila = [...tipos.keys()].filter((id) => !(id in cache));
-  const total = fila.length;
-  let feitos = 0;
-  const series = fila.filter((id) => tipos.get(id) === 'series').length;
-  if (total) progresso(0.05, t.a_juntar([total - series && t.filmes(total - series), series && t.series(series)].filter(Boolean).reduce((a, b) => t.e_tambem(a, b))), t.x_de_y(0, t.numero(total)));
-  async function trabalhador() {
+// { id: { …resumirMeta, w: o ano da Wikidata (nos filmes), t: o dia em que se leu } }.
+// Fica neste navegador, para não se pedir tudo outra vez em cada visita.
+let metasGuardadas = null;
+const asMetas = () => (metasGuardadas ??= guardado.ler(CHAVE_METAS) || {});
+const hoje = () => Math.floor(Date.now() / 86400000);
+// As notas, os episódios e o que ainda falta mudam com o tempo: passado um mês, um
+// título volta a ler-se, já com o painel à vista, e serve para a próxima visita.
+const VALIDADE = 30;
+const MAX_RENOVAR = 150;
+
+const tiposDe = (titulos) => new Map(titulos.filter((x) => /^tt\d+$/.test(x.id)).map((x) => [x.id, x.tipo || 'movie']));
+
+async function buscarMetas(fila, tipos, aoLer = () => {}) {
+  const metas = asMetas();
+  const trabalhador = async () => {
     while (fila.length) {
       const id = fila.shift();
       try {
         const r = await fetch(`${CINEMETA}${tipos.get(id)}/${id}.json`);
-        if (r.ok) cache[id] = resumirMeta((await r.json()).meta);
-        else if (r.status === 404) cache[id] = {};
+        if (r.ok || r.status === 404) {
+          const nova = r.ok ? resumirMeta((await r.json()).meta) : {};
+          // Um título que deixou de vir não apaga o que já se sabia dele.
+          metas[id] = { ...(nova.n ? nova : metas[id]), w: metas[id]?.w, t: hoje() };
+        }
       } catch { /* fica para a próxima visita */ }
-      feitos += 1;
-      progresso(0.05 + 0.93 * (feitos / total), null, t.x_de_y(t.numero(feitos), t.numero(total)));
-      if (feitos % 100 === 0) guardado.escrever(CHAVE_METAS, cache);
+      aoLer();
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(12, total) }, trabalhador));
-  if (total) guardado.escrever(CHAVE_METAS, cache);
-  return cache;
+  };
+  await Promise.all(Array.from({ length: Math.min(12, fila.length) }, trabalhador));
+}
+
+const semAno = (tipos) => [...tipos].filter(([id, tipo]) => tipo === 'movie' && asMetas()[id]?.w === undefined).map(([id]) => id);
+function guardarAnos(anos) {
+  for (const [id, ano] of Object.entries(anos)) if (asMetas()[id]) asMetas()[id].w = ano;
+}
+
+async function detalhes(titulos) {
+  const metas = asMetas();
+  const tipos = tiposDe(titulos);
+  const fila = [...tipos.keys()].filter((id) => !(id in metas));
+  const total = fila.length;
+  if (!total) return metas;
+  const series = fila.filter((id) => tipos.get(id) === 'series').length;
+  let feitos = 0;
+  progresso(0.05, t.a_juntar(eTambem(total - series && t.filmes(total - series), series && t.series(series))), t.x_de_y(0, t.numero(total)));
+  const anos = anosDeEstreia(semAno(tipos));
+  await buscarMetas(fila, tipos, () => {
+    feitos += 1;
+    progresso(0.05 + 0.93 * (feitos / total), null, t.x_de_y(t.numero(feitos), t.numero(total)));
+    if (feitos % 100 === 0) guardado.escrever(CHAVE_METAS, metas);
+  });
+  guardarAnos(await anos);
+  guardado.escrever(CHAVE_METAS, metas);
+  return metas;
+}
+
+async function renovarDetalhes({ vistos, porAcabar, series }) {
+  const metas = asMetas();
+  const tipos = tiposDe([...vistos, ...porAcabar, ...series]);
+  const velhos = [...tipos.keys()].filter((id) => metas[id] && !(metas[id].t > hoje() - VALIDADE)).sort((a, b) => (metas[a].t || 0) - (metas[b].t || 0));
+  const faltaAno = semAno(tipos);
+  if (!velhos.length && !faltaAno.length) return;
+  const anos = anosDeEstreia(faltaAno).then((lidos) => {
+    guardarAnos(lidos);
+    // Os que não chegaram a tempo do primeiro desenho acertam-se já.
+    const mudou = Object.entries(lidos).some(([id, ano]) => ano && !(metas[id]?.a <= ano));
+    if (mudou && ultimoLido?.vistos === vistos && !$('#vista-painel').hidden && !document.querySelector('dialog[open]')) contar();
+  });
+  await Promise.all([buscarMetas(velhos.slice(0, MAX_RENOVAR), tipos), anos]);
+  guardado.escrever(CHAVE_METAS, metas);
 }
 
 // lido: { vistos, porAcabar, series }, de lerBiblioteca e lerSeries, ou de juntarContas.
@@ -632,7 +678,6 @@ async function construir(lido) {
   const { vistos, porAcabar, series } = lido;
   const metas = await detalhes([...vistos, ...porAcabar, ...series]);
   for (const f of porAcabar) {
-    f.ano = metas[f.id]?.a;
     // O progresso do Nuvio não traz o nome do filme: vem do Cinemeta.
     if (metas[f.id]?.n && /^tt\d+$/.test(f.nome)) f.nome = metas[f.id].n;
   }
@@ -641,13 +686,18 @@ async function construir(lido) {
   progresso(1);
   contar();
   mostrar('painel');
+  renovarDetalhes(lido);
 }
 
-// As vezes de cada filme (com a duração do Cinemeta), o resumo e o desenho.
+// As vezes de cada filme e os episódios das séries marcadas por inteiro (com o que o
+// Cinemeta sabe deles), o resumo e o desenho.
 function contar() {
   const { vistos, porAcabar, series } = ultimoLido;
-  // Numa página partilhada, as vezes já vêm contadas.
-  if (!partilhada) acertarVezes(vistos, ultimasMetas);
+  // Numa página partilhada, já vêm contados.
+  if (!partilhada) {
+    acertarVezes(vistos, ultimasMetas);
+    acertarEpisodios(series, ultimasMetas);
+  }
   const r = resumoCompleto(vistos, ultimasMetas, { fuso: FUSO, agora: agoraMs() });
   const rs = resumoSeries(series, ultimasMetas);
   const rg = resumoGeral(vistos, rs.lista, { fuso: FUSO, agora: agoraMs() });
@@ -693,11 +743,14 @@ function escala(max) {
 
 const eSerie = (x) => x.tipo === 'series';
 
+// "a e b", ou só o que houver dos dois.
+const eTambem = (a, b) => (a && b ? t.e_tambem(a, b) : a || b || '');
+
 // "57 filmes e 2 séries" (ou só uns dos dois).
 function contagem(titulos) {
   const series = titulos.filter(eSerie).length;
   const filmes = titulos.length - series;
-  return series && filmes ? t.e_tambem(t.filmes(filmes), t.series(series)) : series ? t.series(series) : t.filmes(filmes);
+  return eTambem((filmes || !series) && t.filmes(filmes), series && t.series(series));
 }
 
 // "Filmes", "Séries" ou "Filmes e séries": o que há mesmo nestes títulos.
@@ -877,7 +930,6 @@ function desenhar(r, vistos, porAcabar, rs, rg) {
   $('#aviso-demo').hidden = estado.modo !== 'demo';
   $('#aviso-partilha').hidden = !partilhada;
   if (partilhada) $('#aviso-partilha-texto').innerHTML = t.part_aviso(esc(partilhada.nome), esc(t.dataLonga(partilhada.criado, FUSO)));
-  $('#descarregar').hidden = !!partilhada;
 
   // A retrospetiva do ano: de 1 de dezembro ao fim de janeiro, numa faixa no topo.
   const anoRetro = ANO_RETRO_PEDIDO ?? anoDaRetrospetiva(agoraMs(), FUSO);
@@ -894,22 +946,25 @@ function desenhar(r, vistos, porAcabar, rs, rg) {
   $('#ola').textContent = partilhada ? t.part_ola(nome) : nome ? t.ola(nome) : t.ja_viste;
   $('#total').innerHTML = [[r.total, t.filme_palavra(r.total)], rs.episodios && [rs.episodios, t.episodio_palavra(rs.episodios)]].filter(Boolean)
     .map(([n, palavra]) => `<span>${t.numero(n)}<small>${esc(palavra)}</small></span>`).join(' ');
-  const horasCinema = Math.round(r.minutosVistos / 60);
+  const emHoras = (minutos) => Math.round(minutos / 60);
+  const horas = emHoras(r.minutosVistos) + emHoras(rs.minutos); // a soma das duas que se veem na frase
   const desde = Math.min(r.desde || Infinity, rs.desde || Infinity);
   const inicio = Number.isFinite(desde) ? partes(desde, FUSO) : null;
   $('#frase').textContent = r.total || rs.episodios
-    ? [inicio && t.desde(t.meses[inicio.mes - 1], inicio.ano), horasCinema && t.horas_cinema(t.numero(horasCinema)),
+    ? [inicio && t.desde(t.meses[inicio.mes - 1], inicio.ano),
+      eTambem(emHoras(r.minutosVistos) && t.horas_cinema(t.numero(emHoras(r.minutosVistos))), emHoras(rs.minutos) && t.horas_series(t.numero(emHoras(rs.minutos)))),
       rg.notaMedia && t.nota_media_frase(t.decimal(rg.notaMedia))].filter(Boolean).join(' · ')
     : t.sem_filmes;
 
-  // Os quadradinhos. O Nuvio não guarda o tempo a dar nem quantas vezes se
-  // viu cada filme: só com ele, esses dois ficam de fora (juntos, são os do
-  // Stremio). Juntos, o da nota (que já está na frase) dá lugar a quantos
-  // filmes estão nas duas contas.
+  // Os quadradinhos, com os filmes e as séries. O Nuvio não guarda o tempo a dar
+  // nem quantas vezes se viu cada título: só com ele, esses dois ficam de fora
+  // (juntos, são os do Stremio). Juntos, o da nota (que já está na frase) dá lugar
+  // a quantos títulos estão nas duas contas.
   const comReproducao = origem() !== 'nuvio';
   const juntos = origem() === 'juntos';
-  const nas = (conta) => vistos.filter((f) => f.em?.length === 1 && f.em[0] === conta).length;
   const { titulos } = rg;
+  const nas = (conta) => titulos.filter((f) => f.em?.length === 1 && f.em[0] === conta).length;
+  const tempoReal = r.tempoReal + rs.tempoReal;
   const titulosPor = (chave) => {
     const m = new Map();
     for (const f of titulos) {
@@ -933,13 +988,13 @@ function desenhar(r, vistos, porAcabar, rs, rg) {
   const porDecada = new Map(rg.decadas.map(([d]) => [d, titulos.filter((f) => f.ano && Math.floor(f.ano / 10) * 10 === d)]));
   const decadaFavorita = rg.decadas.length ? [...rg.decadas].sort((a, b) => b[1] - a[1])[0][0] : null;
   const tiles = [
-    [t.t_horas, t.numero(horasCinema), horasCinema >= 24 ? t.t_dias_seguidos(t.numero(horasCinema / 24)) : t.t_duracao],
-    comReproducao && [t.t_tempo, `${t.numero(horasDe(r.tempoReal))} h`, t.t_tempo_nota],
-    rs.total && [t.t_series, t.numero(rs.total), t.t_series_nota(t.numero(Math.round(rs.minutos / 60)))],
+    [t.t_horas, t.numero(horas), horas >= 36 ? t.t_dias_seguidos(t.numero(horas / 24)) : t.t_duracao],
+    comReproducao && tempoReal && [t.t_tempo, `${t.numero(horasDe(tempoReal))} h`, t.t_tempo_nota],
+    rs.total && [t.t_series, t.numero(rs.total), t.episodios(rs.episodios)],
     [t.t_ano(rg.anoAtual), contagem(porAno.get(rg.anoAtual) || []), t.t_ano_nota(contagem(porAno.get(rg.anoAtual - 1) || []), rg.anoAtual - 1), true],
-    comReproducao && [t.t_revistos, t.numero(r.revistos), t.t_revistos_nota],
-    juntos && [t.t_nos_dois, t.numero(vistos.filter((f) => f.em?.length > 1).length),
-      t.t_nos_dois_nota(t.numero(nas('stremio')), t.numero(nas('nuvio')))],
+    comReproducao && [t.t_revistos, contagem(titulos.filter((x) => x.vezes > 1)), t.t_revistos_nota, true],
+    juntos && [t.t_nos_dois, contagem(titulos.filter((x) => x.em?.length > 1)),
+      t.t_nos_dois_nota(t.numero(nas('stremio')), t.numero(nas('nuvio'))), true],
     !juntos && rg.notaMedia && [t.t_nota, t.decimal(rg.notaMedia), tipoDe(titulos.filter((x) => x.nota)).texto],
     rg.generos[0] && [t.t_genero, t.genero(rg.generos[0][0]), contagem(porGenero.get(rg.generos[0][0])), true],
     decadaFavorita && [t.t_decada, t.decada(decadaFavorita), contagem(porDecada.get(decadaFavorita)), true],
@@ -1026,6 +1081,8 @@ function desenhar(r, vistos, porAcabar, rs, rg) {
   etiquetar('atores', titulos.filter((x) => x.elenco.length));
   etiquetar('paises', titulos.filter((x) => x.paises.length));
   etiquetar('meio', porAcabar);
+  for (const cartao of ['cinema', 'lista']) etiquetar(cartao, vistos);
+  etiquetar('series', rs.lista);
 
   // Cinema: só filmes. O mais visto só existe se algum foi visto mais do que uma vez.
   const maisRevisto = r.maisRevistos[0];
@@ -1065,17 +1122,19 @@ function desenhar(r, vistos, porAcabar, rs, rg) {
   if (mesmaLista) {
     $('#filtro-genero').value = generoAntes;
     $('#filtro-ano').value = anoAntes;
-  } else $('#procurar').value = '';
+  }
   desenharLista();
 }
 
 // Cada filme abre na aplicação onde foi visto: com as duas contas, a da vez mais
 // recente (f.app, de juntarContas); com uma, a dessa conta.
+// O id é o do catálogo de onde foi visto (f.idApp), quando não é o do IMDb.
 const appDe = (f) => f.app || contaAberta();
-const linkFilme = (f) => (appDe(f) === 'nuvio'
-  ? `nuvio://meta?type=${f.tipo || 'movie'}&id=${encodeURIComponent(f.id)}`
-  : f.tipo === 'series' ? `stremio:///detail/series/${encodeURIComponent(f.id)}`
-    : `stremio:///detail/movie/${encodeURIComponent(f.id)}/${encodeURIComponent(f.id)}`);
+const linkFilme = (f) => {
+  const id = encodeURIComponent(f.idApp || f.id);
+  if (appDe(f) === 'nuvio') return `nuvio://meta?type=${f.tipo || 'movie'}&id=${id}`;
+  return f.tipo === 'series' ? `stremio:///detail/series/${id}` : `stremio:///detail/movie/${id}/${encodeURIComponent(f.id)}`;
+};
 // "Abrir no Stremio" ou "Abrir no Nuvio", conforme a aplicação do filme.
 const textoDaApp = (f, chave) => textosDe(appDe(f))[chave];
 
@@ -1100,14 +1159,15 @@ const ORDENAR = {
 };
 
 function desenharLista() {
-  const q = semAcentos($('#procurar').value.trim());
+  const ordem = $('#ordem').value;
   const g = $('#filtro-genero').value;
   const ano = $('#filtro-ano').value;
   const doAno = (f) => !ano || (ano === 'sem' ? !f.quando : f.quando && partes(f.quando, FUSO).ano === Number(ano));
   const escolhidos = lista.vistos
-    .filter((f) => (!g || f.generos.includes(g)) && doAno(f)
-      && (!q || semAcentos([f.nome, ...f.realizadores, ...f.elenco].join(' ')).includes(q)))
-    .sort(ORDENAR[$('#ordem').value] || ORDENAR.recentes);
+    .filter((f) => (!g || f.generos.includes(g)) && doAno(f))
+    .sort(ORDENAR[ordem] || ORDENAR.recentes);
+  // Um ponto no ícone diz que há filtros escolhidos, mesmo com eles escondidos.
+  $('#abrir-filtros').classList.toggle('com-filtros', !!g || !!ano || ordem !== 'recentes');
   const total = lista.vistos.length;
   $('#t-lista').textContent = escolhidos.length === total ? t.filmes(total) : t.n_de_total(t.filmes(escolhidos.length), t.numero(total));
   $('#lista').innerHTML = escolhidos.slice(0, lista.mostrados).map(cartaoFilme).join('')
@@ -1134,36 +1194,15 @@ function cartaoFilme(f) {
       <span class="det">${[eSerie(f) && t.episodios(f.episodios), f.ano, f.nota && `★ ${t.decimal(f.nota)}`, quando].filter(Boolean).map(esc).join(' · ')}</span></a>`;
 }
 
-$('#procurar').addEventListener('input', () => { lista.mostrados = 60; desenharLista(); });
+$('#abrir-filtros').addEventListener('click', () => {
+  const abrir = $('#filtros').hidden;
+  $('#filtros').hidden = !abrir;
+  $('#abrir-filtros').setAttribute('aria-expanded', String(abrir));
+});
 $('#ordem').addEventListener('change', () => { lista.mostrados = 60; desenharLista(); });
 $('#filtro-genero').addEventListener('change', () => { lista.mostrados = 60; desenharLista(); });
 $('#filtro-ano').addEventListener('change', () => { lista.mostrados = 60; desenharLista(); });
-$('#descarregar').addEventListener('click', descarregar);
 $('#ver-mais').addEventListener('click', () => { lista.mostrados += 120; desenharLista(); });
-
-// Lista em CSV com ";" e acentos, que o Excel abre bem.
-function descarregar() {
-  const celula = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const dataHora = (ms) => {
-    const p = partes(ms, FUSO);
-    return `${p.ano}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')} ${String(p.hora).padStart(2, '0')}h`;
-  };
-  const linhasCsv = [t.csv_colunas]
-    .concat([...lista.vistos].sort(maisRecente).map((f) => [
-      f.nome, f.ano || '',
-      f.quando ? dataHora(f.quando) : f.dataStremio ? dataHora(f.dataStremio) : '',
-      f.quando ? t.csv_sim : t.csv_nao,
-      f.vezes, f.generos.map(t.genero).join(', '), f.realizadores.join(', '),
-      f.nota ? t.decimal(f.nota) : '', f.minutos || '',
-    ]));
-  const texto = '﻿' + linhasCsv.map((l) => l.map(celula).join(';')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }));
-  a.download = t.csv_ficheiro;
-  document.body.append(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
 
 // ——— Instalar a extensão no Stremio ———
 
@@ -1337,6 +1376,7 @@ for (const b of document.querySelectorAll('[data-vista]')) {
 
 // ——— Arranque ———
 
+guardado.apagar('mv-metas-v1'); // os detalhes, até à versão 1.8.0
 // Até à versão 1.3.0 havia uma só sessão, a do Stremio ou a do Nuvio, na mesma chave.
 const antiga = guardado.ler(CHAVE_SESSAO);
 if (antiga?.conta === 'nuvio') {

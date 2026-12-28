@@ -59,6 +59,20 @@ verifica('2 filmes marcados com 20 s de diferença ficam sem data',
 verifica('3 filmes marcados com 5 min entre cada ficam sem data',
   datas([filme('a', '2026-08-02T10:00:00Z'), filme('b', '2026-08-02T10:05:00Z'), filme('c', '2026-08-02T10:10:00Z')]), { a: null, b: null, c: null });
 
+// O Stremio diz quais estiveram a dar no leitor e quais foram só marcados à mão.
+const marcado = (id, quando) => filme(id, quando, { overallTimeWatched: 0, flaggedWatched: 0, duration: 0 });
+verifica('1 filme marcado à mão, sozinho, fica com a data', datas([marcado('a', '2026-08-03T21:00:00Z')]), { a: '2026-08-03 22h' });
+verifica('2 filmes marcados à mão com 5 min de diferença ficam sem data',
+  datas([marcado('a', '2026-08-03T10:00:00Z'), marcado('b', '2026-08-03T10:05:00Z')]), { a: null, b: null });
+verifica('acabar um filme e marcar outro a seguir: só o marcado perde a data',
+  datas([filme('visto', '2026-08-04T21:00:00Z'), marcado('m', '2026-08-04T21:03:00Z')]), { visto: '2026-08-04 22h', m: null });
+verifica('acabar um filme e marcar vários a seguir',
+  datas([filme('visto', '2026-08-05T21:00:00Z'), ...[1, 2, 3].map((i) => marcado(`m${i}`, minutos('2026-08-05T21:00:00Z', i * 0.2)))]), { visto: '2026-08-05 22h', m1: null, m2: null, m3: null });
+verifica('começado e depois marcado conta como marcado',
+  datas([filme('a', '2026-08-06T10:00:00Z', { flaggedWatched: 0, overallTimeWatched: 6e5 }), marcado('b', '2026-08-06T10:04:00Z')]), { a: null, b: null });
+verifica('2 filmes a dar com 5 min de diferença (acabar um e reabrir outro) ficam com as datas',
+  datas([filme('a', '2026-08-07T10:00:00Z'), filme('b', '2026-08-07T10:05:00Z')]), { a: '2026-08-07 11h', b: '2026-08-07 11h' });
+
 // Um lote no meio de filmes normais não estraga as datas dos outros.
 const misto = [filme('antes', '2026-06-13T20:00:00Z'), ...lote, filme('depois', '2026-06-15T21:00:00Z')];
 const m = datas(misto);

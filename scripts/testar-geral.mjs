@@ -1,6 +1,7 @@
 // As estatísticas gerais, com filmes e séries juntos (bun scripts/testar-geral.mjs):
-// cada série conta como um título, na data em que foi vista pela última vez.
-import { resumoCompleto, resumoSeries, resumoGeral } from '../public/estatisticas.js';
+// cada série conta como um título, na data em que foi vista pela última vez. E o
+// que se aproveita dos detalhes do Cinemeta, que vêm com nomes de várias origens.
+import { resumoCompleto, resumoSeries, resumoGeral, resumirMeta, minutos } from '../public/estatisticas.js';
 
 let falhas = 0;
 function verifica(nome, obtido, esperado) {
@@ -47,6 +48,31 @@ const so = resumoGeral([], rs.lista, opcoes);
 verifica('só com séries', [so.titulos.length, so.generos[0], so.notaMedia], [2, ['Drama', 2], 8]);
 const nada = resumoGeral([], [], opcoes);
 verifica('sem nada', [nada.titulos, nada.generos, nada.notaMedia, nada.semData], [[], [], null, 0]);
+
+// Uma série vista duas vezes conta as horas das duas; os episódios, uma.
+const duas = resumoSeries([{ ...serie('s1', 62, null), vezes: 2, tempoReal: 5 }, { ...serie('s2', 10, null), tempoReal: 7 }], metas);
+verifica('horas de uma série revista', [duas.episodios, duas.minutos, duas.tempoReal], [72, 62 * 50 * 2 + 10 * 25, 12]);
+
+// ——— Os detalhes do Cinemeta ———
+verifica('durações', ['142 min', '2h 22min', '57S min', '95', 'N/A', null].map(minutos), [142, 142, 57, 95, 0, 0]);
+const m1 = resumirMeta({
+  name: 'Ocean&apos;s &amp; Co', year: '2004–', runtime: '100 min', imdbRating: '7.5', director: ['Jack O&apos;Connell', 'Jack O&#39;Connell'],
+  cast: ['A', 'B', 'A', 'C', 'D', 'E', 'F', 'G'], genres: ['Science Fiction', 'Sci-Fi', 'TV Movie', 'Drama'], country: 'USA, United States, UK, Czechia',
+});
+verifica('nomes sem entidades de HTML', [m1.n, m1.d], ["Ocean's & Co", ["Jack O'Connell"]]);
+verifica('o mesmo género e o mesmo país contam uma vez', [m1.g, m1.p], [['Sci-Fi', 'Drama'], ['United States', 'United Kingdom', 'Czech Republic']]);
+verifica('elenco sem repetidos, ano, nota e duração', [m1.c, m1.a, m1.r, m1.m], [['A', 'B', 'C', 'D', 'E', 'F'], 2004, 7.5, 100]);
+verifica('os géneros de séries do TMDB', resumirMeta({ genres: ['Sci-Fi & Fantasy', 'Action & Adventure', 'War & Politics', 'Kids', 'Soap'] }).g, ['Sci-Fi', 'Fantasy', 'Action', 'Adventure', 'War', 'Family', 'Soap']);
+const episodios = (n, extra = []) => [...Array.from({ length: n }, (_, i) => ({ season: 1, episode: i + 1, released: `1995-09-${24 + i}T00:00:00.000Z` })), ...extra];
+verifica('minissérie com a duração de todos os episódios juntos', resumirMeta({ runtime: '327 min', videos: episodios(6, [{ season: 0, episode: 1 }]) }).m, 55);
+verifica('uma série normal fica como está', [resumirMeta({ runtime: '58 min', videos: episodios(6) }).m, resumirMeta({ runtime: '327 min' }).m], [58, 327]);
+verifica('os dias de estreia dos episódios, sem os especiais', resumirMeta({ videos: episodios(2, [{ season: 0, episode: 1, released: '1990-01-01T00:00:00Z' }]) }).e, [9397, 9398]);
+verifica('sem detalhes', [resumirMeta(null), resumirMeta({}).m], [{}, undefined]);
+
+// O ano: o mais antigo entre o do Cinemeta e o da Wikidata (w; 0 = não está lá).
+const cinco = ['a', 'b', 'c', 'd', 'e'].map((id) => filme(id, null));
+const antigo = resumoCompleto(cinco, { a: { a: 2004, w: 2002 }, b: { a: 1994, w: 1995 }, c: { a: 2001, w: 0 }, d: { w: 1955 }, e: { a: 1980 } }, opcoes).maisAntigo;
+verifica('o ano de estreia', [cinco.map((f) => f.ano), antigo.id], [[2002, 1994, 2001, 1955, 1980], 'd']);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

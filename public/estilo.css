@@ -113,6 +113,13 @@ select.lingua { border-radius: 999px; padding: 8px 14px; background: var(--carta
 .botao.fantasma { background: transparent; color: var(--tinta); border-color: var(--borda); }
 .botao.fantasma:hover { background: var(--destaque-suave); }
 .botao.grande { padding: 14px 24px; font-size: 1.05rem; }
+.cabeca.com-icone { flex-wrap: nowrap; align-items: flex-start; }
+.botao.icone { position: relative; width: 44px; height: 44px; padding: 0; flex: none; }
+.botao.icone[aria-expanded="true"] { background: var(--destaque-suave); }
+.botao.icone.com-filtros::after {
+  content: ""; position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--destaque); border: 2px solid var(--cartao);
+}
 :focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 64px; }
@@ -211,10 +218,15 @@ form.login .servico { justify-self: center; }
   background: var(--cartao); border: 1px solid var(--borda); border-radius: 16px; padding: 16px 18px;
   box-shadow: var(--sombra); min-width: 0;
 }
-.tile .rotulo { color: var(--tinta-2); font-size: 0.88rem; }
+.tile .rotulo { color: var(--tinta-2); font-size: 0.88rem; overflow-wrap: anywhere; hyphens: auto; }
 .tile .valor { font-size: 1.7rem; font-weight: 700; margin-top: 4px; line-height: 1.15; overflow-wrap: anywhere; }
 .tile .valor.texto { font-size: 1.2rem; }
 .tile .nota { color: var(--tinta-3); font-size: 0.82rem; margin-top: 4px; }
+@media (max-width: 360px) {
+  .mosaico .tile { padding: 14px 11px; }
+  .tile .rotulo { font-size: 0.8rem; }
+  .tile .valor.texto { font-size: 1.1rem; }
+}
 
 .grelha { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); margin-bottom: 16px; }
 .cartao {
@@ -322,11 +334,12 @@ form.login .servico { justify-self: center; }
   font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 2px 8px;
 }
 .capa .selo.de-serie { background: #c2410c; }
+/* Uma série vista mais do que uma vez tem os dois selos. */
+.capa .selo + .selo.de-serie { right: auto; left: 8px; }
 .capa .meio { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0, 0, 0, 0.55); }
 .capa .meio i { display: block; height: 100%; background: var(--destaque); }
 
 .filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-.filtros input { flex: 1 1 220px; }
 .filmes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 20px 14px; }
 .filme { display: grid; align-content: start; gap: 6px; text-decoration: none; color: inherit; min-width: 0; }
 .filme .titulo { font-size: 0.9rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }

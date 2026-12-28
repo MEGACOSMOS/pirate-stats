@@ -26,8 +26,8 @@ Sign in with the app you use. If you use both, sign in with both: the dashboard 
 
 **Both together** — once you're in with one app, click **Add my Nuvio account** (or **Add my Stremio account**)
 above the numbers. A movie or series that's in both counts once, and a switch (**Stremio + Nuvio** / **Stremio** / **Nuvio**)
-shows the two together or one at a time. The **Watched on both** tile says how many movies are in both apps and how
-many in only one. Clicking a movie opens it in the app you watched it on — the more recent one when it's in both.
+shows the two together or one at a time. The **Watched on both** tile says how many movies and series are in both apps
+and how many are in only one. Clicking a movie opens it in the app you watched it on — the more recent one when it's in both.
 
 ## What it shows
 
@@ -38,9 +38,9 @@ many in only one. Clicking a movie opens it in the app you watched it on — the
   genre; your most-watched movie (if you watched any more than once); your most-watched series; your pirate
   profile (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can
   **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
-- **The headline numbers** — movies and episodes watched, side by side; hours of movies, number of series, what you
-  watched this year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
-  how many movies are in both.
+- **The headline numbers** — movies and episodes watched, side by side, and the hours of each; how many series, what you
+  watched this year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time
+  and what you rewatched; with both apps, what's in both.
 - **Movies** — the one you watched most (if you watched any more than once), best and worst rated, the longest, the
   shortest, the oldest.
 - **Most-watched series**, with the number of episodes you've watched of each.
@@ -49,13 +49,13 @@ many in only one. Clicking a movie opens it in the app you watched it on — the
 - **The directors, actors and countries** that show up most in what you watch. Directors and actors have their photo;
   click one to see who they are, their Wikipedia page and everything of theirs you've watched.
 - **Movies you left halfway.**
-- **The full list of your movies**, with posters, search, filters by genre and by the year you watched them,
-  several sort orders, and a button to **download everything as an Excel file**.
+- **The full list of your movies**, with posters. The funnel icon opens the sort order and the filters by genre and by
+  the year you watched them.
 - **Share my page** — the **Share** button makes a link that shows your dashboard, as it is that day, to anyone who opens
   it, with or without your name on it. The link gives no access to your account (see [Privacy](#privacy)).
 
-The charts mix movies and series, and **each series counts as one title** however many episodes you've watched. A label
-on every card says whether it's about movies, series or both.
+The headline numbers and the charts mix movies and series, and **each series counts as one title** however many episodes
+you've watched. A label on every card says whether it's about movies, series or both.
 
 Every chart in the dashboard has hover tooltips (listing the titles), and **clicking any bar opens a page with everything in it** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
@@ -100,6 +100,9 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
   if you leave it there; no session keys, and not the movies you left halfway. Because nothing is stored, a link doesn't
   update itself and can't be revoked once sent: anyone who has it can open it.
+- **The details of each title** come from Cinemeta, Stremio's official catalogue, and the release years of movies from
+  Wikidata: your browser sends them the IMDb ids of the titles, and nothing else — not when you watched them, nor who you
+  are. As with any website, they see your IP address.
 - **Photos of directors and actors** come from Wikipedia: your browser asks it for the up to 16 names shown on the
   dashboard, and nothing else — not which movies you watched, nor who you are. As with any website, it sees your IP address.
 - No database, no logs: none of your history is stored on the server.
@@ -109,7 +112,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 **Both apps**
 
 - **Series are counted in episodes**: each different episode counts once, however many times you've watched it. In the
-  charts, each series counts as one title, on the date you last watched it. The full list and the Excel file are about movies.
+  charts, each series counts as one title, on the date you last watched it. The full list is about movies.
 - **Episodes marked as watched all at once** (3 or more less than 2 minutes apart, a whole season for example) count in
   your total but not in any year.
 - **The most-watched genre of the year** is the one with the most titles; each series counts as one title.
@@ -118,8 +121,14 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - **Movies marked as watched all at once** (or imported) get the date of that moment. Pirate Stats recognises them
   (3 or more movies less than 10 minutes apart, or 2 less than a minute apart — nobody finishes movies that fast),
   leaves them out of the date-based charts and lists them as "no reliable date".
-- Genres, directors, actors, countries, ratings and runtimes come from **Cinemeta**, Stremio's official catalogue,
-  which sometimes has mistakes (release years, for example). It has no directors for series, so that card is about movies.
+- Genres, directors, actors, countries, ratings and runtimes come from **Cinemeta**, Stremio's official catalogue, which
+  sometimes has mistakes. It gives only the first three names of each cast, and hardly ever the director of a series.
+- **Release years**: for almost one movie in five, Cinemeta has the year of a later release (2004 for *City of God*, when
+  it reached the United States). Pirate Stats compares it with the first release date on **Wikidata** and uses the
+  earlier one; if Wikidata doesn't answer, Cinemeta's year stays.
+- **Titles from catalogues with ids other than IMDb's** (TMDB, for example) get their details only when the app recorded
+  the IMDb id of what you played. Without it they still count, with just their name, and could count twice if you also
+  watched them from another catalogue.
 - **Photos are looked up by name** on Wikipedia. Pirate Stats checks that the page is about a director or an actor and
   shows initials when it can't find one, but two actors with the same name can still be mixed up.
 
@@ -128,6 +137,12 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - **Stremio keeps one date per series, not per episode** — the last time you watched it. In the year in review, a
   series therefore counts with all the episodes you've ever watched of it, in the year you last watched it (the same
   rule as movies). The year in review says so in a note.
+- **Series you only marked as watched by hand** count in your total but not in any year: Stremio gives them the release
+  date of an episode, or the moment you marked them. A series marked all at once counts the episodes that were already
+  out by then.
+- **The playback time of series is halved**, because Stremio adds the time of each episode twice, the second time when
+  you move on to the next one.
+- Playing a title again changes its date, even if you don't finish it.
 - A movie counts as watched exactly when Stremio says so: once 70 % of it has played, or when you mark it as
   watched. Unmarking it removes it.
 - **Rewatches are estimated.** Stremio only counts a movie as watched once — rewatching it never raises its
@@ -156,7 +171,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
 two apps, `scripts/testar-geral.mjs` for the statistics that mix movies and series, `scripts/testar-pessoas.mjs` for
-the photos and profiles, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
+the photos and profiles, `scripts/testar-anos.mjs` for the release years, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
 
 ## For developers
 
@@ -171,6 +186,7 @@ add-on. (The code and its comments are in Portuguese.)
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
 | `public/pessoas.js` | The photos and profiles of directors and actors, from Wikipedia |
+| `public/anos.js` | The release years of movies, from Wikidata |
 | `public/retrospetiva.js` | The year in review: its screens and the image to download |
 | `public/partilhar.js` | The **Share** link: packs the statistics into the address and reads them back |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |

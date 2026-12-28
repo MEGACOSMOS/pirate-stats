@@ -5,8 +5,8 @@
 //   https://piratestats.stream/#p=<base64url>
 //
 // O que vai: os filmes vistos (id do IMDb, a hora em que foram vistos e quantas
-// vezes), as séries (id, episódios e a hora da última vez) e o nome, se a pessoa
-// o quiser. O resto (capas, géneros, realizadores…) vem do Cinemeta, como no
+// vezes), as séries (o mesmo, e os episódios) e o nome, se a pessoa o quiser. O
+// resto (capas, géneros, realizadores…) vem do Cinemeta e da Wikidata, como no
 // painel. Não vão os filmes que ficaram a meio, nem o fuso horário: as horas são
 // as do relógio de quem partilha, escritas como se fossem UTC.
 //
@@ -15,7 +15,8 @@
 
 import { partes, posterDe } from './estatisticas.js';
 
-const VERSAO = 1;
+// 1: até à 1.8.0, sem as vezes das séries e só com o tempo a dar dos filmes.
+const VERSAO = 2;
 const HORA = 3600000;
 const MODOS = ['conta', 'nuvio', 'juntos'];
 const CONTAS = ['stremio', 'nuvio'];
@@ -171,6 +172,12 @@ function lerTitulos(l, { inicio, larguraHora, juntos, tipo, extra }) {
   return lista;
 }
 
+const escreverVezes = (e, x) => {
+  e.bits(x.vezes > 1 ? 1 : 0, 1);
+  if (x.vezes > 1) e.livre(x.vezes - 2, 2);
+};
+const lerVezes = (l) => (l.bits(1) ? l.livre(2) + 2 : 1);
+
 // ——— O link ———
 
 // lido: { vistos, series } já com as contas do painel feitas (vezes, minutos).
@@ -194,18 +201,16 @@ export function criarPartilha({ vistos, series }, { metas = {}, fuso = 'UTC', mo
   e.bits(larguraHora, 5);
   e.livre(desde ? Math.max(0, Math.floor(criado / 24) - Math.floor(relogio(desde) / 24)) + 1 : 0, 7); // em dias
   e.texto([...nome.trim()].slice(0, MAX_NOME).join(''));
-  e.livre(Math.round(vistos.reduce((s, f) => s + (f.tempoReal || 0), 0) / 60000), 7);
+  e.livre(Math.round([...vistos, ...series].reduce((s, x) => s + (x.tempoReal || 0), 0) / 60000), 7);
   const comum = { metas, relogio, inicio, larguraHora, juntos };
   escreverTitulos(e, vistos, {
     ...comum,
-    extra: (f) => {
-      e.bits(f.vezes > 1 ? 1 : 0, 1);
-      if (f.vezes > 1) e.livre(f.vezes - 2, 2);
-    },
+    extra: (f) => escreverVezes(e, f),
   });
   escreverTitulos(e, series, {
     ...comum,
     extra: (s) => {
+      escreverVezes(e, s);
       e.livre(s.episodios, 5);
       // Do Nuvio sabe-se a data de cada episódio: vai quantos foram em cada ano,
       // que é o que a retrospetiva usa.
@@ -242,7 +247,8 @@ export function lerPartilha(hash) {
   const dados = bytes.slice(0, -2);
   if (bytes.length < 12 || soma(dados) !== bytes[bytes.length - 2] * 256 + bytes[bytes.length - 1]) throw new Error('link estragado');
   const l = new Leitor(dados);
-  if (l.bits(4) !== VERSAO) throw new Error('versão desconhecida');
+  const versao = l.bits(4);
+  if (versao < 1 || versao > VERSAO) throw new Error('versão desconhecida');
   const modo = MODOS[l.bits(2)];
   if (!modo) throw new Error('link estragado');
   const criado = l.bits(24);
@@ -256,7 +262,7 @@ export function lerPartilha(hash) {
   const vistos = lerTitulos(l, {
     ...comum, tipo: 'movie',
     extra: (f) => {
-      f.vezes = l.bits(1) ? l.livre(2) + 2 : 1;
+      f.vezes = lerVezes(l);
       f.marcado = f.vezes;
       f.tempoReal = 0;
       f.progresso = 0;
@@ -265,6 +271,8 @@ export function lerPartilha(hash) {
   const series = lerTitulos(l, {
     ...comum, tipo: 'series',
     extra: (s) => {
+      s.vezes = versao > 1 ? lerVezes(l) : 1;
+      s.tempoReal = 0;
       s.episodios = l.livre(5);
       const quantas = l.livre(2);
       if (quantas > CONTAS.length) throw new Error('link estragado');
@@ -286,11 +294,13 @@ export function lerPartilha(hash) {
       });
     },
   });
-  // O total do tempo a dar e a data mais antiga são de todo o histórico.
-  if (vistos[0]) vistos[0].tempoReal = tempoReal;
-  const desde = dias ? (Math.floor(criado / 24) - (dias - 1)) * 24 * HORA : null;
+  // O total do tempo a dar e a data mais antiga são de todo o histórico. Nos links
+  // antigos, o tempo é só o dos filmes: com séries, não serve.
   const primeiro = vistos[0] || series[0];
-  if (primeiro) primeiro.adicionado = desde;
+  if (primeiro) {
+    primeiro.tempoReal = versao === 1 && series.length ? 0 : tempoReal;
+    primeiro.adicionado = dias ? (Math.floor(criado / 24) - (dias - 1)) * 24 * HORA : null;
+  }
   const recente = (a, b) => (b.quando || 0) - (a.quando || 0);
   return {
     modo, nome, criado: criado * HORA,

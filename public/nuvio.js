@@ -11,6 +11,8 @@
 // parte não depende do navegador, para poder ser testada
 // (scripts/testar-nuvio.mjs).
 
+import { imdbDoEpisodio } from './estatisticas.js';
+
 export const NUVIO = 'https://api.nuvio.tv';
 // A página onde se confirma o código de ligação (a mesma que as aplicações do Nuvio usam).
 export const PAGINA_LIGAR = 'https://nuvio.tv/link';
@@ -171,12 +173,26 @@ export function instanteNuvio(valor) {
 
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
+// Os títulos dos catálogos do TMDB têm os ids dele, mas o vídeo que esteve a dar
+// (video_id, no progresso) tem o do IMDb: { "tmdb:603" → "tt0133093" }.
+function idsDoImdb(progresso) {
+  const ids = new Map();
+  for (const p of progresso) {
+    if (!/^(tmdb|tvdb):/.test(p?.content_id || '')) continue;
+    const video = String(p.video_id || '');
+    const imdb = eFilme(p.content_type) ? /^tt\d+$/.exec(video)?.[0] : imdbDoEpisodio(video);
+    if (imdb) ids.set(p.content_id, imdb);
+  }
+  return ids;
+}
+
 // Itens com a forma dos da biblioteca do Stremio (o que lerBiblioteca lê):
 // - um filme visto conta 1 vez, na data em que o Nuvio o deu por visto (a
 //   última, se o viste outra vez). O Nuvio não guarda quantas vezes nem o tempo
-//   a dar, por isso overallTimeWatched fica a 0;
+//   a dar, por isso overallTimeWatched fica a null;
 // - um filme com progresso abaixo dos 90 % e não visto fica "a meio".
 export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = [] } = {}) {
+  const imdb = idsDoImdb(progresso);
   const naBiblioteca = new Map();
   for (const b of biblioteca) if (b?.content_id && eFilme(b.content_type)) naBiblioteca.set(b.content_id, b);
 
@@ -197,6 +213,7 @@ export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = []
       _ctime: iso(instanteNuvio(b?.added_at)),
       removed: !b,
       temp: false,
+      behaviorHints: { defaultVideoId: imdb.get(id) || null },
     };
   };
 
@@ -209,7 +226,7 @@ export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = []
     const p = ultimoProgresso.get(v.content_id);
     itens.set(v.content_id, {
       ...base(v.content_id, v.title),
-      state: { timesWatched: 1, lastWatched: iso(quando), duration: Number(p?.duration) || 0, overallTimeWatched: 0, timeOffset: 0 },
+      state: { timesWatched: 1, lastWatched: iso(quando), duration: Number(p?.duration) || 0, overallTimeWatched: null, timeOffset: 0 },
     });
   }
 
@@ -221,7 +238,7 @@ export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = []
     itens.set(id, {
       ...base(id, null),
       removed: false,
-      state: { timesWatched: 0, lastWatched: iso(instanteNuvio(p.last_watched)), duration: duracao, overallTimeWatched: 0, timeOffset: posicao },
+      state: { timesWatched: 0, lastWatched: iso(instanteNuvio(p.last_watched)), duration: duracao, overallTimeWatched: null, timeOffset: posicao },
     });
   }
 
@@ -232,24 +249,26 @@ export function bibliotecaDoNuvio({ vistos = [], progresso = [], biblioteca = []
 // episódio visto outra vez conta uma vez, com a data mais recente. Os registos
 // da série inteira (sem episódio) não dizem quantos episódios são: ficam de fora.
 export function seriesDoNuvio({ vistos = [], progresso = [], biblioteca = [] } = {}) {
+  const imdb = idsDoImdb(progresso);
   const naBiblioteca = new Map(biblioteca.filter((b) => b?.content_id).map((b) => [b.content_id, b]));
   const series = new Map();
   for (const v of vistos) {
     if (!v?.content_id || eFilme(v.content_type) || v.season == null || v.episode == null) continue;
     const b = naBiblioteca.get(v.content_id);
-    if (!series.has(v.content_id)) {
-      series.set(v.content_id, {
-        id: v.content_id, nome: String(b?.name || v.title || '').trim(), poster: b?.poster || null,
+    const id = imdb.get(v.content_id) || v.content_id;
+    if (!series.has(id)) {
+      series.set(id, {
+        id, idApp: id === v.content_id ? undefined : v.content_id, nome: String(b?.name || v.title || '').trim(), poster: b?.poster || null,
         adicionado: instanteNuvio(b?.added_at), duracao: 0, episodios: new Map(),
       });
     }
-    const { episodios } = series.get(v.content_id);
+    const { episodios } = series.get(id);
     const chave = `${v.season}:${v.episode}`;
     const quando = instanteNuvio(v.watched_at);
     if (!episodios.has(chave) || (quando || 0) > (episodios.get(chave) || 0)) episodios.set(chave, quando);
   }
   for (const p of progresso) {
-    const s = series.get(p?.content_id);
+    const s = series.get(imdb.get(p?.content_id) || p?.content_id);
     if (s && !semEpisodio(p)) s.duracao = Math.max(s.duracao, Number(p.duration) || 0);
   }
   return [...series.values()].map(({ episodios, ...s }) => ({ ...s, datas: [...episodios.values()] }));
