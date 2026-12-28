@@ -17,6 +17,7 @@
     <div class="marca"><img src="/logo.png" alt="" width="32" height="32"><span data-t="titulo">Pirate Stats</span></div>
     <select id="lingua" class="lingua" data-t-aria="lingua_rotulo" aria-label="Língua"></select>
     <button class="botao" id="instalar" hidden data-t="instalar">Instalar no Stremio</button>
+    <button class="botao fantasma" id="partilhar" hidden data-t="partilhar">Partilhar</button>
     <button class="botao fantasma" id="trocar-perfil" hidden data-t="trocar_perfil">Trocar de perfil</button>
     <button class="botao fantasma" id="sair" hidden data-t="sair">Sair</button>
   </header>
@@ -115,6 +116,12 @@
         <button class="botao" id="demo-entrar" data-t="demo_entrar">Ver os meus filmes</button>
       </div>
 
+      <!-- A página de outra pessoa, aberta com um link de "Partilhar". -->
+      <div class="aviso-demo" id="aviso-partilha" hidden>
+        <span id="aviso-partilha-texto"></span>
+        <button class="botao" id="partilha-entrar" data-t="part_entrar">Quero ver as minhas</button>
+      </div>
+
       <!-- A retrospetiva do ano (dezembro e janeiro): abre a janela #janela-retro. -->
       <button type="button" class="faixa-retro" id="faixa-retro" hidden>
         <span class="faixa-ano" id="faixa-ano" aria-hidden="true"></span>
@@ -131,13 +138,18 @@
 
       <div class="mosaico" id="mosaico"></div>
 
-      <!-- Os revistos são uma estimativa (o Stremio só regista cada filme uma vez): dá para os desligar. -->
-      <div class="opcao" id="opcao-revisoes">
-        <label><input type="checkbox" id="contar-revisoes" checked> <span data-t="opcao_revisoes">Contar os filmes revistos pelo tempo a dar</span></label>
-        <p class="pequeno mudo" data-t="opcao_revisoes_nota">O Stremio só regista cada filme uma vez, por isso os revistos são uma estimativa. Na extensão, a mudança conta quando a voltares a instalar.</p>
-      </div>
-
       <div class="grelha">
+        <article class="cartao">
+          <div class="cabeca"><div><h2 data-t="g_destaques">Destaques</h2></div></div>
+          <div class="destaques" id="destaques"></div>
+        </article>
+
+        <article class="cartao" id="cartao-series" hidden>
+          <div class="cabeca"><div><h2 data-t="g_series">As séries que mais viste</h2><p id="t-series"></p></div></div>
+          <div class="filmes" id="series"></div>
+          <div class="mais"><button class="botao fantasma" id="ver-mais-series" hidden data-t="ver_mais">Mostrar mais</button></div>
+        </article>
+
         <article class="cartao">
           <div class="cabeca">
             <div><h2 data-t="g_tempo">Filmes ao longo do tempo</h2><p id="t-tempo"></p></div>
@@ -147,12 +159,6 @@
             </div>
           </div>
           <div id="g-tempo"></div>
-        </article>
-
-        <article class="cartao" id="cartao-series" hidden>
-          <div class="cabeca"><div><h2 data-t="g_series">As séries que mais viste</h2><p id="t-series"></p></div></div>
-          <div class="filmes" id="series"></div>
-          <div class="mais"><button class="botao fantasma" id="ver-mais-series" hidden data-t="ver_mais">Mostrar mais</button></div>
         </article>
 
         <article class="cartao metade">
@@ -184,11 +190,6 @@
         <article class="cartao terco">
           <div class="cabeca"><div><h2 data-t="g_paises">Países</h2><p data-t="g_paises_sub">De onde vêm os filmes.</p></div></div>
           <div id="g-paises"></div>
-        </article>
-
-        <article class="cartao">
-          <div class="cabeca"><div><h2 data-t="g_destaques">Destaques</h2></div></div>
-          <div class="destaques" id="destaques"></div>
         </article>
 
         <article class="cartao" id="cartao-meio" hidden>
@@ -244,6 +245,20 @@
     <div class="retro-palco" id="retro-palco"></div>
     <button class="retro-seta retro-ant" id="retro-ant" type="button" aria-label="Anterior">‹</button>
     <button class="retro-seta retro-seg" id="retro-seg" type="button" aria-label="Seguinte">›</button>
+  </dialog>
+
+  <dialog id="janela-partilhar" aria-labelledby="partilhar-titulo">
+    <h2 id="partilhar-titulo" data-t="part_titulo">Partilhar a minha página</h2>
+    <p data-t="part_texto">Quem abrir este link vê as tuas estatísticas tal como estão hoje: os filmes e as séries que viste, e quando.</p>
+    <label class="campo"><span data-t="part_nome">O teu nome (opcional)</span><input id="partilhar-nome" maxlength="40" autocomplete="off"></label>
+    <div class="link-copiar"><input id="partilhar-url" readonly data-t-aria="part_link" aria-label="Link para partilhar"><button class="botao" id="partilhar-copiar" type="button" data-t="copiar">Copiar</button></div>
+    <p class="cuidado" id="partilhar-comprido" hidden data-t="part_comprido">O teu histórico é grande e o link ficou comprido: algumas aplicações, como o Discord, podem não o aceitar.</p>
+    <div class="acoes">
+      <button class="botao" id="partilhar-enviar" type="button" hidden data-t="part_enviar">Enviar</button>
+      <a class="botao fantasma" id="partilhar-ver" href="#" target="_blank" rel="noopener" data-t="part_ver">Ver como fica</a>
+      <button class="botao fantasma" id="partilhar-fechar" type="button" data-t="fechar">Fechar</button>
+    </div>
+    <p class="pequeno" data-t="part_nota">Não dá acesso à tua conta. Os dados vão dentro do próprio link e não ficam guardados no servidor: por isso, o link não se atualiza e, depois de enviado, não dá para o anular.</p>
   </dialog>
 
   <dialog id="janela-instalar">

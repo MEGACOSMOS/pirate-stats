@@ -185,7 +185,6 @@ const revistoTres = lerBiblioteca([new Filme('a').ver('2024-01-01T20:00:00Z', 0.
 verifica('revisto com o Cinemeta', acertarVezes(revistoTres, { a: { m: 120 } })[0].vezes, 3);
 
 // 19. Sem contar revistos: cada filme visto conta uma vez (e volta, ao ligar outra vez).
-verifica('sem contar revistos', acertarVezes(revistoTres, {}, { revisoes: false })[0].vezes, 1);
 verifica('a contar outra vez', acertarVezes(revistoTres, {})[0].vezes, 3);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');

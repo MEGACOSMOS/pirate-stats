@@ -41,16 +41,18 @@ many in only one. Clicking a movie opens it in the app you watched it on — the
 - **The headline numbers** — movies and episodes watched, side by side; hours of movies, number of series, movies this
   year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time and the movies you rewatched; with both apps,
   how many movies are in both.
-- **Movies over time** — by month (last two years) or by year.
+- **Highlights** — best and worst rated, the longest, the shortest, the oldest, the one you rewatched most.
 - **Your series**, with the number of episodes you've watched of each.
+- **Movies over time** — by month (last two years) or by year.
 - **Genres, release decades, days of the week and times of day**, for movies.
 - **The directors, actors and countries** that show up most in what you watch.
-- **Highlights** — best and worst rated, the longest, the shortest, the oldest, the one you rewatched most.
 - **Movies you left halfway.**
 - **The full list of your movies**, with posters, search, filters by genre and by the year you watched them,
   several sort orders, and a button to **download everything as an Excel file**.
+- **Share my page** — the **Share** button makes a link that shows your dashboard, as it is that day, to anyone who opens
+  it, with or without your name on it. The link gives no access to your account (see [Privacy](#privacy)).
 
-Every chart in the dashboard has hover tooltips (listing the movies) and a table view, and **clicking any bar opens a page with all of its movies** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
+Every chart in the dashboard has hover tooltips (listing the movies), and **clicking any bar opens a page with all of its movies** — every movie from March 2025, every drama, every Christopher Nolan film, everything you watched on Fridays…
 
 ![Charts for genres, decades, days, times of day, directors, actors and countries](docs/charts.jpg)
 
@@ -89,6 +91,10 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   **Sign out** deletes them (and, on Nuvio, ends that session on Nuvio's side too).
 - The add-on's install link carries your Stremio key **encrypted** (AES-GCM) — anyone who saw the link would get
   your statistics, not access to your account. It's still personal: don't share it.
+- **Share** puts your statistics inside the link itself, after the `#` — the part of an address that browsers never send
+  to a server. It holds the movies and series you've watched, the hour you watched them and how many times, plus your name
+  if you leave it there; no session keys, and not the movies you left halfway. Because nothing is stored, a link doesn't
+  update itself and can't be revoked once sent: anyone who has it can open it.
 - No database, no logs: none of your history is stored on the server.
 
 ## Limitations
@@ -119,9 +125,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
   counter — so Pirate Stats works out how many times you watched each movie from its total playback time divided by
   its length. The length is the one Stremio's player recorded for the stream you played; when Cinemeta has a longer
   runtime for the movie, that one is used (a stream that reported a wrong, shorter length would otherwise multiply
-  the rewatches). If the numbers still look off — say, a movie left playing for hours — untick **Count rewatches by
-  playback time** under the headline numbers: every movie then counts once. The add-on follows that choice once you
-  install it again.
+  the rewatches). A movie left playing for hours can still count more than once.
 
 **Nuvio**
 
@@ -142,7 +146,7 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 
 These rules are checked by scripts: `scripts/testar-registos.mjs` (a small simulation of Stremio's own recording
 logic) and `scripts/testar-datas.mjs` for Stremio, `scripts/testar-nuvio.mjs` for Nuvio, for series and for joining the
-two apps, `scripts/testar-retrospetiva.mjs` for the year in review, and `scripts/testar-linguas.mjs` for every text in every language.
+two apps, `scripts/testar-retrospetiva.mjs` for the year in review, `scripts/testar-partilha.mjs` for shared links, and `scripts/testar-linguas.mjs` for every text in every language.
 
 ## For developers
 
@@ -157,8 +161,10 @@ add-on. (The code and its comments are in Portuguese.)
 | `public/index.html`, `painel.js`, `estilo.css` | The dashboard |
 | `public/estatisticas.js` | The statistics, the same for Stremio and Nuvio, and joining the two — shared by the dashboard and the Worker |
 | `public/retrospetiva.js` | The year in review: its screens and the image to download |
+| `public/partilhar.js` | The **Share** link: packs the statistics into the address and reads them back |
 | `public/nuvio.js` | Nuvio sign-in (code, email and password, profiles) and reading its history, turned into the same shape as Stremio's library |
 | `public/textos.js`, `textos-mais.js` | Every piece of text in the ten languages — shared by the dashboard and the Worker |
+| `public/textos-partilha.js` | The phrases that change on a shared page, where the reader isn't the one who watched the movies |
 | `src/demo.json` | Example library (real movies and series, made-up dates); regenerate it with `bun run demo` |
 | `ponte/` | A tiny Worker under the old name (`stremio-estatisticas`) that passes every request to the main one, so install links made before the custom domain (on `stremio-estatisticas.malhaviva.workers.dev`) keep working; publish it with `bun run deploy:ponte` |
 

@@ -32,7 +32,7 @@ import interExt400 from './fontes/inter-ext-400.ttf';
 import interExt600 from './fontes/inter-ext-600.ttf';
 import interExt800 from './fontes/inter-ext-800.ttf';
 
-const VERSAO = '1.6.0';
+const VERSAO = '1.7.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/movie/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
@@ -85,15 +85,13 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   if (partes[0] === 'capa' && /^tt\d+$/.test(partes[1] || '')) return capaFilme(pedido, partes[1], contexto);
   if (partes[0] === 'configure') return painel(env, origem);
   if (partes[0] === 'api' && partes[1] === 'ligar' && pedido.method === 'POST') {
-    const { authKey, cfg: outro, fuso, lingua, revisoes } = await pedido.json().catch(() => ({}));
-    // Mudar a língua (ou os revistos) de um link que já existe (painel aberto a partir do Stremio).
+    const { authKey, cfg: outro, fuso, lingua } = await pedido.json().catch(() => ({}));
+    // Mudar a língua de um link que já existe (painel aberto a partir do Stremio).
     const antigo = typeof outro === 'string' ? await lerCfg(env, outro) : null;
     const chaveSessao = typeof authKey === 'string' && authKey ? authKey : antigo?.k;
     if (!chaveSessao) return json({ erro: 'pedido' }, { estado: 400 });
     await biblioteca(chaveSessao); // confirma que a sessão é válida antes de dar um link
     const dados = { k: chaveSessao, f: fuso || antigo?.f, l: lingua in LINGUAS ? lingua : antigo?.l };
-    // r: false = não contar revistos. Só se guarda quando está desligado.
-    if (typeof revisoes === 'boolean' ? !revisoes : antigo?.r === false) dados.r = false;
     return json({ cfg: await cifrar(env, dados) });
   }
 
@@ -118,11 +116,11 @@ async function encaminhar(pedido, env, url, partes, contexto) {
   }
 
   if (recurso === 'biblioteca.json') {
-    return json({ itens: itens.filter((i) => i && ['movie', 'series', 'anime'].includes(i.type)), demo: !!cfg.demo, lingua: cfg.l || null, revisoes: cfg.r !== false });
+    return json({ itens: itens.filter((i) => i && ['movie', 'series', 'anime'].includes(i.type)), demo: !!cfg.demo, lingua: cfg.l || null });
   }
 
   const { vistos } = lerBiblioteca(itens);
-  await acertarRevistos(vistos, cfg);
+  await acertarRevistos(vistos);
   const fuso = cfg.f || 'Europe/Lisbon';
 
   if (recurso === 'catalog') {
@@ -372,13 +370,8 @@ async function capaFilme(pedido, id, contexto) {
 // As revisões estimam-se pelo tempo a dar a dividir pela duração que o leitor
 // registou, e um stream com a duração errada multiplicava-as. Nos filmes que
 // contam como revistos, a duração do Cinemeta serve de confirmação (nos outros
-// não faz falta: uma duração maior só pode baixar as vezes). Com cfg.r false,
-// cada filme conta uma vez.
-async function acertarRevistos(vistos, cfg) {
-  if (cfg.r === false) {
-    acertarVezes(vistos, {}, { revisoes: false });
-    return;
-  }
+// não faz falta: uma duração maior só pode baixar as vezes).
+async function acertarRevistos(vistos) {
   const revistos = vistos.filter((f) => f.vezes > Math.max(1, f.marcado) && /^tt\d+$/.test(f.id))
     .sort((a, b) => b.vezes - a.vezes)
     .slice(0, MAX_CINEMETA);

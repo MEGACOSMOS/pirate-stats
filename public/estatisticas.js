@@ -22,22 +22,20 @@ const instante = (v) => {
 // - A duração (duration) é a que o leitor registou para o stream que deu. Um
 //   stream com a duração errada, mais curta do que o filme, multiplicava as
 //   revisões: com a duração do filme no Cinemeta (minutos), conta a maior.
-// - revisoes: false conta cada filme visto uma vez, para quem não quer a estimativa.
-export function vezesVisto(s, { minutos = 0, revisoes = true } = {}) {
+export function vezesVisto(s, { minutos = 0 } = {}) {
   const marcado = s.timesWatched || 0;
   if (marcado <= 0) return 0;
-  if (!revisoes) return 1;
   const duracao = Math.max(s.duration || 0, (minutos || 0) * 60000);
   const pelaReproducao = duracao > 0 ? Math.floor((s.overallTimeWatched || 0) / duracao + 0.25) : 0;
   return Math.max(marcado, pelaReproducao);
 }
 
 // Volta a contar as vezes de cada filme visto com a duração do Cinemeta
-// (metas[id].m, em minutos) e a opção de contar revisões. Muda os filmes.
-export function acertarVezes(vistos, metas = {}, { revisoes = true } = {}) {
+// (metas[id].m, em minutos). Muda os filmes.
+export function acertarVezes(vistos, metas = {}) {
   for (const f of vistos) {
     const estado = { timesWatched: f.marcado ?? f.vezes, duration: f.duracao, overallTimeWatched: f.tempoReal };
-    f.vezes = vezesVisto(estado, { minutos: metas[f.id]?.m, revisoes });
+    f.vezes = vezesVisto(estado, { minutos: metas[f.id]?.m });
   }
   return vistos;
 }

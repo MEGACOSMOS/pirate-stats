@@ -75,7 +75,8 @@ export function abrirRetrospetiva(r, op = {}) {
   if (!janela.open) {
     document.documentElement.classList.add('pagina-aberta');
     janela.showModal();
-    history.pushState({ retrospetiva: true }, '', '#retrospetiva');
+    // Numa página partilhada, os dados vão depois do "#" (partilhar.js): o endereço fica como está.
+    history.pushState({ retrospetiva: true }, '', location.hash.startsWith('#p=') ? location.href : '#retrospetiva');
     noHistorico = true;
   }
   montar();

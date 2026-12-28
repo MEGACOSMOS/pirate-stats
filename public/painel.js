@@ -5,16 +5,18 @@ import { lerBiblioteca, lerSeries, lerSeriesComDatas, juntarContas, acertarVezes
 import { prepararRetrospetiva, abrirRetrospetiva, numerosDoAno } from '/retrospetiva.js';
 import { textos, linguaDe, LINGUAS } from '/textos.js';
 import * as nuvio from '/nuvio.js';
+import { criarPartilha, lerPartilha, ePartilha, LINK_COMPRIDO } from '/partilhar.js';
+import { DE_OUTRO } from '/textos-partilha.js';
 
 const $ = (s) => document.querySelector(s);
-const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Lisbon';
+const FUSO_DAQUI = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Lisbon';
+let FUSO = FUSO_DAQUI; // numa página partilhada, as horas já vêm certas, escritas em UTC
 const API = 'https://api.strem.io/api/';
 const LINK = 'https://link.stremio.com/api/v2/';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/';
 const CHAVE_SESSAO = 'mv-sessao'; // a do Stremio
 const CHAVE_NUVIO = 'mv-sessao-nuvio';
 const CHAVE_VISTA = 'mv-vista'; // com as duas contas: 'juntos', 'stremio' ou 'nuvio'
-const CHAVE_REVISOES = 'mv-revisoes'; // false: não contar revistos (pelo tempo a dar)
 const CHAVE_METAS = 'mv-metas-v1';
 const CHAVE_LINGUA = 'mv-lingua';
 
@@ -23,10 +25,6 @@ const guardado = {
   escrever(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço ou bloqueado */ } },
   apagar(k) { try { localStorage.removeItem(k); } catch { /* idem */ } },
 };
-
-// Contar os filmes revistos pelo tempo a dar (o Stremio só regista cada filme
-// uma vez, por isso é uma estimativa). Vai também no link da extensão.
-let contarRevisoes = guardado.ler(CHAVE_REVISOES) !== false;
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,17 +57,25 @@ const COM_O_NOME = ['entrar_link', 'campo_email', 'passo1', 'a_ler', 'sem_filmes
 const comNomeNuvio = (x) => (typeof x === 'function'
   ? (...a) => comNomeNuvio(x(...a))
   : String(x).replace(/\bze Stremio/g, 'z Nuvio').replace(/Stremio/g, 'Nuvio').replace(/stremio/g, 'nuvio'));
+// Na página de outra pessoa, as frases não tratam por "tu" quem a está a ver.
+const deOutraPessoa = new WeakMap();
+function frases() {
+  if (!partilhada) return base;
+  if (!deOutraPessoa.has(base)) deOutraPessoa.set(base, { ...base, ...DE_OUTRO[base.lingua] });
+  return deOutraPessoa.get(base);
+}
 const doNuvio = new WeakMap();
 function textosDe(conta) {
-  if (conta !== 'nuvio') return base;
-  if (!doNuvio.has(base)) {
-    doNuvio.set(base, {
-      ...base,
-      ...Object.fromEntries(COM_O_NOME.map((k) => [k, comNomeNuvio(base[k])])),
-      erro_senha: base.erro_senha_nuvio, // o Nuvio só tem email e palavra-passe
+  const f = frases();
+  if (conta !== 'nuvio') return f;
+  if (!doNuvio.has(f)) {
+    doNuvio.set(f, {
+      ...f,
+      ...Object.fromEntries(COM_O_NOME.map((k) => [k, comNomeNuvio(f[k])])),
+      erro_senha: f.erro_senha_nuvio, // o Nuvio só tem email e palavra-passe
     });
   }
-  return doNuvio.get(base);
+  return doNuvio.get(f);
 }
 
 const seletor = $('#lingua');
@@ -119,9 +125,15 @@ function guardarContas() {
 }
 
 // modo: null (por entrar), 'conta' (Stremio), 'nuvio', 'juntos' (Stremio e
-// Nuvio), 'stremio' (aberto a partir da extensão) ou 'demo'.
+// Nuvio), 'stremio' (aberto a partir da extensão), 'demo' ou 'partilhada' (a
+// página de outra pessoa, aberta com um link de partilhar.js).
 let estado = { modo: null, cfg: null };
-const contaAberta = () => (estado.modo === 'nuvio' ? 'nuvio' : 'stremio');
+// { modo, nome, criado, … } da página partilhada que está aberta.
+let partilhada = null;
+// De que contas vêm os números que estão à vista.
+const origem = () => (estado.modo === 'partilhada' ? partilhada.modo : estado.modo);
+const agoraMs = () => partilhada?.criado ?? Date.now();
+const contaAberta = () => (origem() === 'nuvio' ? 'nuvio' : 'stremio');
 const leStremio = () => estado.modo === 'conta' || estado.modo === 'juntos';
 const leNuvio = () => estado.modo === 'nuvio' || estado.modo === 'juntos';
 const temConta = () => !!(contas.stremio || contas.nuvio);
@@ -140,9 +152,11 @@ function mostrar(vista) {
   for (const v of ['entrada', 'carregar', 'painel']) $(`#vista-${v}`).hidden = v !== vista;
   const noPainel = vista === 'painel';
   // A extensão lê a biblioteca do Stremio; só com o Nuvio fica só o painel.
-  $('#instalar').hidden = !noPainel || estado.modo === 'nuvio';
+  const deOutro = estado.modo === 'partilhada';
+  $('#instalar').hidden = !noPainel || deOutro || estado.modo === 'nuvio';
+  $('#partilhar').hidden = !noPainel || deOutro || estado.modo === 'demo';
   $('#trocar-perfil').hidden = !noPainel || !leNuvio() || !(contas.nuvio?.perfis > 1);
-  $('#sair').hidden = !noPainel || estado.modo === 'demo';
+  $('#sair').hidden = !noPainel || deOutro || estado.modo === 'demo';
   // Com as duas contas, escolher o que ver; com uma, juntar a outra.
   const duas = !!(contas.stremio && contas.nuvio);
   $('#contas').hidden = !noPainel || !VISTA_DO_MODO[estado.modo];
@@ -302,6 +316,7 @@ let leituras = {};
 // Lê o histórico das contas deste navegador (as que a vista mostra) e desenha.
 // daMemoria: usa o que já foi lido (ao trocar de vista).
 async function carregarContas(daMemoria = false) {
+  fecharPartilhada();
   estado = { modo: modoDasContas(), cfg: null };
   if (!daMemoria) leituras = {};
   if (!estado.modo) {
@@ -355,9 +370,7 @@ async function carregarDoServidor(cfg) {
   try {
     const r = await fetch(`/${encodeURIComponent(cfg)}/biblioteca.json`);
     if (!r.ok) throw Object.assign(new Error(String(r.status)), { estado: r.status });
-    const { itens, lingua, revisoes } = await r.json();
-    // Aberto a partir do Stremio sem escolha neste navegador: a opção da extensão.
-    if (revisoes === false && guardado.ler(CHAVE_REVISOES) == null) contarRevisoes = false;
+    const { itens, lingua } = await r.json();
     // Aberto a partir do Stremio sem língua escolhida neste navegador: a da extensão.
     if (lingua && !linguaEscolhida && !eDemo(cfg) && lingua !== t.lingua) {
       base = textos(lingua);
@@ -628,22 +641,16 @@ async function construir(lido) {
   mostrar('painel');
 }
 
-// As vezes de cada filme (com a duração do Cinemeta e a opção dos revistos), o
-// resumo e o desenho. Corre outra vez quando a opção muda.
+// As vezes de cada filme (com a duração do Cinemeta), o resumo e o desenho.
 function contar() {
   const { vistos, porAcabar, series } = ultimoLido;
-  acertarVezes(vistos, ultimasMetas, { revisoes: contarRevisoes });
-  const r = resumoCompleto(vistos, ultimasMetas, { fuso: FUSO });
+  // Numa página partilhada, as vezes já vêm contadas.
+  if (!partilhada) acertarVezes(vistos, ultimasMetas);
+  const r = resumoCompleto(vistos, ultimasMetas, { fuso: FUSO, agora: agoraMs() });
   const rs = resumoSeries(series, ultimasMetas);
   desenhar(r, vistos, porAcabar, rs);
   ultimoDesenho = [r, vistos, porAcabar, rs];
 }
-
-$('#contar-revisoes').addEventListener('change', (evento) => {
-  contarRevisoes = evento.target.checked;
-  guardado.escrever(CHAVE_REVISOES, contarRevisoes);
-  if (ultimoLido) contar();
-});
 
 // ——— Gráficos ———
 
@@ -671,13 +678,6 @@ function ligarDicas(alvo, seletorMarca, conteudo) {
   }
 }
 addEventListener('scroll', () => { dica.hidden = true; }, { passive: true });
-
-function tabela(cabecalho, linhas) {
-  return `<details class="tabela"><summary>${esc(t.ver_tabela)}</summary><div class="tabela-rolar"><table>
-    <thead><tr>${cabecalho.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
-    <tbody>${linhas.map((l) => `<tr>${l.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
-  </table></div></details>`;
-}
 
 // Marcas "redondas" no eixo vertical: 0, 2, 4, 6 ou 0, 10, 20…
 function escala(max) {
@@ -716,7 +716,7 @@ function ligarCliques(alvo, seletorMarca, dados, contexto) {
 }
 
 // dados: [{ x, valor, titulo, filmes? }]
-function colunas(alvo, dados, cabecalho, contexto) {
+function colunas(alvo, dados, contexto) {
   const max = Math.max(0, ...dados.map((d) => d.valor));
   const { passo, topo } = escala(max);
   const marcas = [];
@@ -732,13 +732,13 @@ function colunas(alvo, dados, cabecalho, contexto) {
         i === iMax && max > 0 ? `<b style="bottom:${pct(max)}">${t.numero(max)}</b>` : ''}</div>`).join('')}</div>
     </div>
     <div class="eixo-x" aria-hidden="true">${dados.map((d) => `<span>${esc(d.x)}</span>`).join('')}</div>
-  </div>${tabela(cabecalho, dados.map((d) => [d.titulo, t.numero(d.valor)]))}`;
+  </div>`;
   ligarDicas(alvo, '.barra', (i) => ({ titulo: dados[i].titulo, detalhe: detalheDica(dados[i].valor, dados[i].filmes) }));
   ligarCliques(alvo, '.barra', dados, contexto);
 }
 
 // dados: [{ nome, valor, filmes? }]
-function linhas(alvo, dados, cabecalho, contexto) {
+function linhas(alvo, dados, contexto) {
   if (!dados.length) {
     alvo.innerHTML = semDados();
     return;
@@ -749,7 +749,7 @@ function linhas(alvo, dados, cabecalho, contexto) {
       aria-label="${esc(`${d.nome}: ${t.filmes(d.valor)}`)}">
       <span class="nome">${esc(d.nome)}</span>
       <span class="pista"><i style="width:calc(${d.valor / max} * (100% - 3em))"></i><b>${t.numero(d.valor)}</b></span>
-    </div>`).join('')}</div>${tabela(cabecalho, dados.map((d) => [d.nome, t.numero(d.valor)]))}`;
+    </div>`).join('')}</div>`;
   ligarDicas(alvo, '.linha', (i) => ({ titulo: dados[i].nome, detalhe: detalheDica(dados[i].valor, dados[i].filmes) }));
   ligarCliques(alvo, '.linha', dados, contexto);
 }
@@ -768,7 +768,8 @@ function abrirPagina(titulo, contexto, filmesDaBarra) {
     document.documentElement.classList.add('pagina-aberta');
     janelaFilmes.showModal();
     // O botão "anterior" do navegador (ou do telemóvel) fecha a página.
-    history.pushState({ pagina: true }, '', '#filmes');
+    // Numa página partilhada, o que está depois do "#" são os dados: fica como está.
+    history.pushState({ pagina: true }, '', partilhada ? location.href : '#filmes');
     paginaNoHistorico = true;
   }
   janelaFilmes.scrollTop = 0;
@@ -796,16 +797,16 @@ addEventListener('popstate', () => {
 let lista = { vistos: [], mostrados: 60 };
 let listaSeries = { series: [], mostradas: 12 };
 let retro = null; // a retrospetiva do ano, quando há
-const nomeDaConta = () => (leStremio() && contas.stremio?.nome) || (leNuvio() && contas.nuvio?.nome) || '';
+const nomeDaConta = () => partilhada?.nome || (leStremio() && contas.stremio?.nome) || (leNuvio() && contas.nuvio?.nome) || '';
 
 function desenhar(r, vistos, porAcabar, rs) {
   $('#aviso-demo').hidden = estado.modo !== 'demo';
-  // Só com o Nuvio não há revistos a contar (não guarda o tempo a dar).
-  $('#opcao-revisoes').hidden = estado.modo === 'nuvio';
-  $('#contar-revisoes').checked = contarRevisoes;
+  $('#aviso-partilha').hidden = !partilhada;
+  if (partilhada) $('#aviso-partilha-texto').innerHTML = t.part_aviso(esc(partilhada.nome), esc(t.dataLonga(partilhada.criado, FUSO)));
+  $('#descarregar').hidden = !!partilhada;
 
   // A retrospetiva do ano: de 1 de dezembro ao fim de janeiro, numa faixa no topo.
-  const anoRetro = ANO_RETRO_PEDIDO ?? anoDaRetrospetiva(Date.now(), FUSO);
+  const anoRetro = ANO_RETRO_PEDIDO ?? anoDaRetrospetiva(agoraMs(), FUSO);
   retro = anoRetro ? retrospetiva(vistos, anoRetro, { fuso: FUSO, series: rs.lista }) : null;
   const haRetro = !!(retro?.total || retro?.episodios);
   $('#faixa-retro').hidden = !haRetro;
@@ -819,7 +820,7 @@ function desenhar(r, vistos, porAcabar, rs) {
 
   // Os números grandes: os filmes e, ao lado, os episódios de séries
   const nome = nomeDaConta();
-  $('#ola').textContent = nome ? t.ola(nome) : t.ja_viste;
+  $('#ola').textContent = partilhada ? t.part_ola(nome) : nome ? t.ola(nome) : t.ja_viste;
   $('#total').innerHTML = [[r.total, t.filme_palavra(r.total)], rs.episodios && [rs.episodios, t.episodio_palavra(rs.episodios)]].filter(Boolean)
     .map(([n, palavra]) => `<span>${t.numero(n)}<small>${esc(palavra)}</small></span>`).join(' ');
   const horasCinema = Math.round(r.minutosVistos / 60);
@@ -834,8 +835,8 @@ function desenhar(r, vistos, porAcabar, rs) {
   // viu cada filme: só com ele, esses dois ficam de fora (juntos, são os do
   // Stremio). Juntos, o da nota (que já está na frase) dá lugar a quantos
   // filmes estão nas duas contas.
-  const comReproducao = estado.modo !== 'nuvio';
-  const juntos = estado.modo === 'juntos';
+  const comReproducao = origem() !== 'nuvio';
+  const juntos = origem() === 'juntos';
   const nas = (conta) => vistos.filter((f) => f.em?.length === 1 && f.em[0] === conta).length;
   const anoPassado = r.porAno.get(r.anoAtual - 1) || 0;
   const decadaFavorita = r.decadas.length ? [...r.decadas].sort((a, b) => b[1] - a[1])[0] : null;
@@ -844,7 +845,7 @@ function desenhar(r, vistos, porAcabar, rs) {
     comReproducao && [t.t_tempo, `${t.numero(horasDe(r.tempoReal))} h`, t.t_tempo_nota],
     rs.total && [t.t_series, t.numero(rs.total), t.t_series_nota(t.numero(Math.round(rs.minutos / 60)))],
     [t.t_ano(r.anoAtual), t.filmes(r.esteAno), t.t_ano_nota(t.filmes(anoPassado), r.anoAtual - 1)],
-    comReproducao && contarRevisoes && [t.t_revistos, t.numero(r.revistos), t.t_revistos_nota],
+    comReproducao && [t.t_revistos, t.numero(r.revistos), t.t_revistos_nota],
     juntos && [t.t_nos_dois, t.numero(vistos.filter((f) => f.em?.length > 1).length),
       t.t_nos_dois_nota(t.numero(nas('stremio')), t.numero(nas('nuvio')))],
     !juntos && r.notaMedia && [t.t_nota, t.decimal(r.notaMedia), t.t_nota_nota],
@@ -869,7 +870,7 @@ function desenhar(r, vistos, porAcabar, rs) {
   };
   const porMesFilmes = filmesPor((p) => `${p.ano}-${String(p.mes).padStart(2, '0')}`);
   const porAnoFilmes = filmesPor((p) => p.ano);
-  const agora = partes(Date.now(), FUSO);
+  const agora = partes(agoraMs(), FUSO);
   const tempo = {
     mes: () => {
       const dados = [];
@@ -883,13 +884,13 @@ function desenhar(r, vistos, porAcabar, rs) {
           valor: r.porMes.get(k) || 0, titulo: t.mesAno(k), filmes: porMesFilmes.get(k) || [],
         });
       }
-      colunas($('#g-tempo'), dados, [t.col_mes, t.col_filmes], t.g_tempo);
+      colunas($('#g-tempo'), dados, t.g_tempo);
     },
     ano: () => {
       const anos = [...r.porAno.keys()];
       const dados = [];
       if (anos.length) for (let a = anos[0]; a <= agora.ano; a++) dados.push({ x: String(a), valor: r.porAno.get(a) || 0, titulo: String(a), filmes: porAnoFilmes.get(a) || [] });
-      colunas($('#g-tempo'), dados, [t.col_ano, t.col_filmes], t.g_tempo);
+      colunas($('#g-tempo'), dados, t.g_tempo);
     },
   };
   for (const b of document.querySelectorAll('[data-tempo]')) {
@@ -913,7 +914,7 @@ function desenhar(r, vistos, porAcabar, rs) {
     return m;
   };
   const porGenero = filmesDe('generos');
-  linhas($('#g-generos'), r.generos.slice(0, 10).map(([g, n]) => ({ nome: t.genero(g), valor: n, filmes: porGenero.get(g) })), [t.col_genero, t.col_filmes], t.g_generos);
+  linhas($('#g-generos'), r.generos.slice(0, 10).map(([g, n]) => ({ nome: t.genero(g), valor: n, filmes: porGenero.get(g) })), t.g_generos);
   const porDecada = new Map();
   for (const f of vistos) if (f.ano) { const d = Math.floor(f.ano / 10) * 10; if (!porDecada.has(d)) porDecada.set(d, []); porDecada.get(d).push(f); }
   if (r.decadas.length) {
@@ -921,26 +922,26 @@ function desenhar(r, vistos, porAcabar, rs) {
     for (let d = r.decadas[0][0]; d <= r.decadas[r.decadas.length - 1][0]; d += 10) {
       dados.push({ x: String(d), valor: porDecada.get(d)?.length || 0, titulo: t.decada(d), filmes: porDecada.get(d) || [] });
     }
-    colunas($('#g-decadas'), dados, [t.col_decada, t.col_filmes], t.g_decadas);
+    colunas($('#g-decadas'), dados, t.g_decadas);
   } else $('#g-decadas').innerHTML = semDados();
 
   // Dias e horas
   const porDiaFilmes = filmesPor((p) => p.semana);
-  colunas($('#g-dias'), t.diasCurtos.map((d, i) => ({ x: d, valor: r.porSemana[i], titulo: t.dias[i], filmes: porDiaFilmes.get(i) || [] })), [t.col_dia, t.col_filmes], t.g_dias);
+  colunas($('#g-dias'), t.diasCurtos.map((d, i) => ({ x: d, valor: r.porSemana[i], titulo: t.dias[i], filmes: porDiaFilmes.get(i) || [] })), t.g_dias);
   const avisoData = r.semData ? t.sem_data_aviso(t.filmes(r.semData), r.semData) : '';
   $('#t-tempo').textContent = t.sub_tempo + avisoData;
   $('#t-dias').textContent = (r.ultimos.length ? t.ves_mais(t.noDia(r.diaFavorito)) : '') + avisoData;
   const porHoraFilmes = filmesPor((p) => p.hora);
-  colunas($('#g-horas'), r.porHora.map((n, h) => ({ x: h % 3 === 0 ? t.hora(h) : '', valor: n, titulo: t.das_as(h, (h + 1) % 24), filmes: porHoraFilmes.get(h) || [] })), [t.col_hora, t.col_filmes], t.g_horas);
+  colunas($('#g-horas'), r.porHora.map((n, h) => ({ x: h % 3 === 0 ? t.hora(h) : '', valor: n, titulo: t.das_as(h, (h + 1) % 24), filmes: porHoraFilmes.get(h) || [] })), t.g_horas);
   $('#t-horas').textContent = (r.ultimos.length ? t.sub_horas(t.periodo(r.horaFavorita)) : '') + avisoData;
 
   // Realizadores, atores, países
   const porRealizador = filmesDe('realizadores');
   const porAtor = filmesDe('elenco');
   const porPais = filmesDe('paises');
-  linhas($('#g-realizadores'), r.realizadores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porRealizador.get(n) })), [t.col_realizador, t.col_filmes], t.g_realizadores);
-  linhas($('#g-atores'), r.atores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porAtor.get(n) })), [t.col_ator, t.col_filmes], t.g_atores);
-  linhas($('#g-paises'), r.paises.slice(0, 8).map(([n, v]) => ({ nome: t.pais(n), valor: v, filmes: porPais.get(n) })), [t.col_pais, t.col_filmes], t.g_paises);
+  linhas($('#g-realizadores'), r.realizadores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porRealizador.get(n) })), t.g_realizadores);
+  linhas($('#g-atores'), r.atores.slice(0, 8).map(([n, v]) => ({ nome: n, valor: v, filmes: porAtor.get(n) })), t.g_atores);
+  linhas($('#g-paises'), r.paises.slice(0, 8).map(([n, v]) => ({ nome: t.pais(n), valor: v, filmes: porPais.get(n) })), t.g_paises);
 
   // Destaques
   const maisRevisto = r.maisRevistos[0];
@@ -995,7 +996,7 @@ const linkFilme = (f) => (appDe(f) === 'nuvio'
 const textoDaApp = (f, chave) => textosDe(appDe(f))[chave];
 
 prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio') });
-$('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta(), notaSeries: estado.modo !== 'nuvio' }); });
+$('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta(), notaSeries: origem() !== 'nuvio' }); });
 
 function capa(f, extra = '') {
   return `<span class="capa"><span class="sem-capa">${esc(f.nome)}</span>${
@@ -1089,7 +1090,7 @@ async function linkDaExtensao() {
   const r = await fetch('/api/ligar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...pedido, fuso: FUSO, lingua: t.lingua, revisoes: contarRevisoes }),
+    body: JSON.stringify({ ...pedido, fuso: FUSO, lingua: t.lingua }),
   });
   if (!r.ok) throw new Error(String(r.status));
   return (await r.json()).cfg;
@@ -1117,12 +1118,78 @@ $('#instalar').addEventListener('click', async () => {
   }
 });
 $('#instalar-fechar').addEventListener('click', () => $('#janela-instalar').close());
-$('#instalar-copiar').addEventListener('click', async () => {
-  const campo = $('#instalar-url');
+async function copiar(campo, botao) {
   try { await navigator.clipboard.writeText(campo.value); } catch { campo.select(); document.execCommand('copy'); }
-  $('#instalar-copiar').textContent = t.copiado;
-  setTimeout(() => { $('#instalar-copiar').textContent = t.copiar; }, 2000);
+  botao.textContent = t.copiado;
+  setTimeout(() => { botao.textContent = t.copiar; }, 2000);
+}
+$('#instalar-copiar').addEventListener('click', () => copiar($('#instalar-url'), $('#instalar-copiar')));
+
+// ——— Partilhar a página ———
+//
+// O link leva as estatísticas que estão à vista (partilhar.js); não passa nada
+// pelo servidor. Refaz-se quando o nome muda.
+
+function fazerLink() {
+  const { vistos, series } = ultimoLido;
+  const datas = [...vistos, ...series].flatMap((x) => [x.quando, x.adicionado]).filter(Boolean);
+  const url = `${location.origin}/#${criarPartilha(ultimoLido, {
+    metas: ultimasMetas, fuso: FUSO, modo: estado.modo === 'stremio' ? 'conta' : estado.modo,
+    nome: $('#partilhar-nome').value, desde: datas.length ? datas.reduce((a, b) => Math.min(a, b)) : null,
+  })}`;
+  $('#partilhar-url').value = url;
+  $('#partilhar-ver').href = url;
+  $('#partilhar-comprido').hidden = url.length <= LINK_COMPRIDO;
+}
+
+$('#partilhar').addEventListener('click', () => {
+  $('#partilhar-nome').value = nomeDaConta();
+  fazerLink();
+  $('#partilhar-enviar').hidden = !navigator.share;
+  $('#janela-partilhar').showModal();
 });
+$('#partilhar-nome').addEventListener('input', fazerLink);
+$('#partilhar-fechar').addEventListener('click', () => $('#janela-partilhar').close());
+$('#partilhar-copiar').addEventListener('click', () => copiar($('#partilhar-url'), $('#partilhar-copiar')));
+$('#partilhar-enviar').addEventListener('click', async () => {
+  try { await navigator.share({ title: t.titulo, url: $('#partilhar-url').value }); } catch { /* desistiu de enviar */ }
+});
+
+// Abrir a página que outra pessoa partilhou.
+async function abrirPartilhada() {
+  let lida;
+  try {
+    lida = lerPartilha(location.hash);
+  } catch {
+    history.replaceState(null, '', '/');
+    mostrar('entrada');
+    erroEntrada('erro_partilha');
+    $('#erro-entrada').scrollIntoView({ block: 'center' }); // no telemóvel fica abaixo do ecrã
+    return;
+  }
+  partilhada = lida;
+  estado = { modo: 'partilhada', cfg: null };
+  FUSO = 'UTC';
+  mostrar('carregar');
+  progresso(0.02, t.a_preparar);
+  await construir(lida.lido);
+}
+
+// Volta ao fuso deste navegador.
+function fecharPartilhada() {
+  if (!partilhada) return;
+  partilhada = null;
+  FUSO = FUSO_DAQUI;
+}
+
+$('#partilha-entrar').addEventListener('click', () => {
+  history.replaceState(null, '', '/');
+  erroEntrada(null);
+  estado = { modo: null, cfg: null };
+  carregarContas();
+});
+// Um link colado numa página já aberta só muda o que está depois do "#".
+addEventListener('hashchange', () => { if (ePartilha(location.hash)) location.reload(); });
 
 // ——— Botões da entrada ———
 
@@ -1198,7 +1265,9 @@ contas.stremio = sessaoStremio?.authKey ? sessaoStremio : null;
 contas.nuvio = sessaoNuvio?.renovar ? sessaoNuvio : null;
 
 aplicarTextos();
-if (pedeExemplo) {
+if (ePartilha(location.hash)) {
+  abrirPartilhada();
+} else if (pedeExemplo) {
   estado = { modo: 'demo', cfg: 'demo' };
   carregarDoServidor('demo');
 } else if (cfgDoStremio) {

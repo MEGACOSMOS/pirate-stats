@@ -86,6 +86,7 @@ h2 { font-size: 1.05rem; font-weight: 650; }
   gap: 12px;
   flex-wrap: wrap;
 }
+@media (max-width: 480px) { .topo { gap: 10px 8px; } .topo .botao { padding: 9px 13px; font-size: 0.92rem; } }
 .marca { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-right: auto; }
 select.lingua { border-radius: 999px; padding: 8px 14px; background: var(--cartao); font-size: 0.9rem; cursor: pointer; }
 .marca img { width: 32px; height: 32px; }
@@ -206,10 +207,6 @@ form.login .servico { justify-self: center; }
 
 .mosaico { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
 @media (max-width: 760px) { .mosaico { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.opcao { margin: -12px 0 28px; }
-.opcao label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
-.opcao input { width: 18px; height: 18px; accent-color: var(--destaque); }
-.opcao p { margin: 4px 0 0 26px; }
 .mosaico .tile {
   background: var(--cartao); border: 1px solid var(--borda); border-radius: 16px; padding: 16px 18px;
   box-shadow: var(--sombra); min-width: 0;
@@ -238,7 +235,7 @@ form.login .servico { justify-self: center; }
 .segmentos button[aria-pressed="true"] { background: var(--cartao); color: var(--tinta); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 
 /* Gráfico de colunas */
-.colunas { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; column-gap: 8px; height: 220px; }
+.colunas { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 8px; height: 220px; }
 .colunas .eixo-y { grid-row: 1; position: relative; width: 2.2em; font-size: 0.75rem; color: var(--tinta-3); font-variant-numeric: tabular-nums; }
 .colunas .eixo-y span { position: absolute; right: 0; transform: translateY(50%); }
 .colunas .area { grid-row: 1; grid-column: 2; position: relative; border-bottom: 1px solid var(--eixo); }
@@ -260,6 +257,8 @@ form.login .servico { justify-self: center; }
 .colunas .barra:hover i, .colunas .barra:focus i { opacity: 1; }
 .colunas .eixo-x { grid-row: 2; grid-column: 2; display: flex; gap: 2px; font-size: 0.72rem; color: var(--tinta-3); padding-top: 6px; }
 .colunas .eixo-x span { flex: 1 1 0; text-align: center; white-space: nowrap; overflow: visible; min-width: 0; }
+/* "21 Uhr" é largo: nos ecrãs estreitos, só de 6 em 6 horas. */
+@media (max-width: 380px) { #g-horas:lang(de) .eixo-x span:nth-child(6n + 4) { visibility: hidden; } }
 
 /* Barras horizontais */
 .linhas { display: grid; gap: 8px; }
@@ -271,13 +270,6 @@ form.login .servico { justify-self: center; }
 .linhas:hover .pista i, .linhas:focus-within .pista i { opacity: 0.45; }
 .linhas .linha:hover .pista i, .linhas .linha:focus .pista i { opacity: 1; }
 
-/* Ver em tabela */
-details.tabela { margin-top: 14px; font-size: 0.85rem; }
-details.tabela summary { cursor: pointer; color: var(--tinta-3); }
-details.tabela table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
-details.tabela th, details.tabela td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--linha); }
-details.tabela td:last-child, details.tabela th:last-child { text-align: right; }
-.tabela-rolar { max-height: 260px; overflow: auto; }
 
 /* Dica (tooltip) */
 #dica {
@@ -289,6 +281,11 @@ details.tabela td:last-child, details.tabela th:last-child { text-align: right; 
 
 /* Destaques */
 .destaques { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+/* No telemóvel, duas por linha, com as capas alinhadas em baixo das etiquetas. */
+@media (max-width: 560px) {
+  .destaques { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .destaque .etiqueta { display: flex; align-items: flex-end; min-height: 2.6em; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+}
 .destaque { display: grid; align-content: start; gap: 8px; text-decoration: none; color: inherit; min-width: 0; }
 .destaque .etiqueta { font-size: 0.8rem; font-weight: 700; color: var(--destaque); text-transform: uppercase; letter-spacing: 0.06em; }
 .destaque .titulo { font-weight: 600; line-height: 1.25; }
@@ -323,7 +320,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 dialog h2 { font-size: 1.3rem; margin-bottom: 8px; }
 dialog p { color: var(--tinta-2); }
 dialog .acoes { justify-content: flex-start; margin: 20px 0 8px; }
+dialog > p:last-child { margin-bottom: 0; }
 .link-copiar { display: flex; gap: 8px; margin-top: 8px; }
+.campo + .link-copiar { margin-top: 14px; }
 .link-copiar input { flex: 1; font-size: 0.8rem; color: var(--tinta-2); }
 .cuidado { font-size: 0.85rem; color: var(--aviso); }
 

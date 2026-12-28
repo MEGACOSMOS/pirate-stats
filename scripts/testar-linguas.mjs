@@ -2,6 +2,7 @@
 // as mesmas chaves que o português, listas com o tamanho certo, e frases que
 // não saem com "undefined" nem "NaN".
 import { textos, LINGUAS, linguaDe } from '../public/textos.js';
+import { DE_OUTRO } from '../public/textos-partilha.js';
 
 const base = textos('pt');
 // Ferramentas com argumentos próprios (datas, códigos…), testadas à parte mais abaixo.
@@ -35,6 +36,26 @@ for (const l of Object.keys(LINGUAS)) {
   if (t.pais('Soviet Union') === 'Soviet Union' && l !== 'en') falha(l, 'países antigos por traduzir');
   if (!t.pais('Germany') || t.pais('Germany') === 'Germany' && l !== 'en') falha(l, `país não traduzido: ${t.pais('Germany')}`);
   console.log(`${l.padEnd(2)} ${LINGUAS[l].padEnd(22)} ${t.filmes(1)} · ${t.filmes(3)} · ${t.filmes(25)} · ${t.vezes(2)} · ${t.decada(1990)} · ${t.noDia(4)} · ${t.genero('Comedy')} · ${t.pais('Germany')} · ${t.mesAno('2026-03')}`);
+}
+
+// As frases da página partilhada: as mesmas em todas as línguas, com o tipo das
+// originais, e sem tratar ninguém por "tu".
+const TU = {
+  pt: 'tu|te|ti|teus?|tuas?|contigo|viste|vês|costumas|acabas', en: 'you|your|yours|you’ve', fr: 'tu|te|toi|ton|ta|tes', es: 'tú|te|ti|tus?|viste|has|ves|sueles',
+  it: 'tu|ti|te|tuoi?|tue|tua|hai|guardi', de: 'du|dich|dir|dein\\w*', nl: 'je|jij|jou|jouw', pl: 'ty|ci|tobie|tw[oó]j\\w*|oglądasz|obejrzałeś|oglądałeś', tr: 'sen|senin|sana|izlediğin\\w*|izliyorsun', br: 'você|seus?|suas?',
+};
+for (const l of Object.keys(LINGUAS)) {
+  const t = textos(l);
+  const p = DE_OUTRO[l] || {};
+  const palavra = new RegExp(`(?<![\\p{L}’])(${TU[l]})(?![\\p{L}])`, 'iu');
+  for (const chave of Object.keys(DE_OUTRO.pt)) {
+    if (!p[chave]) { falha(l, `falta "${chave}" na página partilhada`); continue; }
+    if (typeof t[chave] !== typeof p[chave]) falha(l, `"${chave}" da página partilhada é ${typeof p[chave]}`);
+    for (const x of typeof p[chave] === 'function' ? [p[chave]('1', 1), p[chave]('3', 3)] : [p[chave]]) {
+      if (/undefined|NaN/.test(x) || !x.trim() || palavra.test(x)) falha(l, `"${chave}" da página partilhada dá "${x}"`);
+    }
+  }
+  if (Object.keys(p).length !== Object.keys(DE_OUTRO.pt).length) falha(l, 'frases a mais na página partilhada');
 }
 
 // Reconhecer a língua do navegador.
