@@ -575,7 +575,7 @@ async function terminarNuvio(s) {
 
 // ——— Cinemeta: géneros, realizadores, notas… ———
 
-// { id: { …resumirMeta, t: o dia em que se leu, e da Wikidata w: o ano (nos filmes) e o: os países } }.
+// { id: { …resumirMeta, t: o dia em que se leu, e da Wikidata w: o ano (nos filmes) e o: os países, com o peso } }.
 // Fica neste navegador, para não se pedir tudo outra vez em cada visita.
 let metasGuardadas = null;
 const asMetas = () => (metasGuardadas ??= guardado.ler(CHAVE_METAS) || {});
@@ -599,7 +599,7 @@ async function buscarMetas(fila, tipos, aoLer = () => {}) {
           // Um título que deixou de vir não apaga o que já se sabia dele. O que a Wikidata não
           // sabia (0 e sem países) volta a perguntar-se.
           const { w, o } = metas[id] || {};
-          metas[id] = { ...(nova.n ? nova : metas[id]), w: w || undefined, o: o?.length ? o : undefined, t: hoje() };
+          metas[id] = { ...(nova.n ? nova : metas[id]), w: w || undefined, o: o && Object.keys(o).length ? o : undefined, t: hoje() };
           if (tipos.get(id) === 'series') metas[id].s ??= []; // já se sabe que não tem temporadas
         }
       } catch { /* fica para a próxima visita */ }
@@ -612,7 +612,7 @@ async function buscarMetas(fila, tipos, aoLer = () => {}) {
 // O ano só serve nos filmes: o das séries, no Cinemeta, é o da primeira temporada.
 const porConfirmar = (tipos) => [...tipos].filter(([id, tipo]) => {
   const m = asMetas()[id];
-  return !m?.o || (tipo === 'movie' && m.w === undefined);
+  return !m?.o || Array.isArray(m.o) || (tipo === 'movie' && m.w === undefined); // até à versão 1.12, os países não tinham peso
 }).map(([id]) => id);
 function guardarConfirmados(lidos, tipos) {
   for (const [id, { ano, paises }] of Object.entries(lidos)) {
@@ -843,7 +843,7 @@ async function procurarCaras(pessoas) {
   try { await procurarPessoas(pessoas, t.lingua, pessoasGuardadas); } catch { /* fica o que já se sabe */ }
   guardado.escrever(CHAVE_PESSOAS, pessoasGuardadas);
   const procuradas = new Set(pessoas.map((p) => chavePessoa(p.nome, p.papel)));
-  for (const el of document.querySelectorAll('.linha .cara')) {
+  for (const el of document.querySelectorAll('.linha .cara, .retro .cara')) {
     const { nome, papel } = el.dataset;
     if (procuradas.has(chavePessoa(nome, papel)) && !el.querySelector('img')) el.outerHTML = cara(nome, papel);
   }
@@ -1188,8 +1188,8 @@ function quadrado(id) {
   const [rotulo, valor, nota, texto] = ver(vista(tipo));
   const nome = esc(t[`tag_${tipo}`]);
   const pontos = !temDois() ? '' : ha.filmes && ha.series
-    ? `<button type="button" class="tag pontos" data-elemento="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(rotulo)}: ${nome}" title="${esc(t.escolher_tipo)}">${bolinhas(ha, tipo)}</button>`
-    : `<span class="tag pontos" role="img" aria-label="${nome}" title="${nome}">${bolinhas(ha, tipo)}</span>`;
+    ? `<button type="button" class="tag" data-elemento="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(rotulo)}: ${nome}" title="${esc(t.escolher_tipo)}">${bolinhas(ha, tipo)}</button>`
+    : `<span class="tag" role="img" aria-label="${nome}" title="${nome}">${bolinhas(ha, tipo)}</span>`;
   return `<div class="tile" id="${id}">
     <div class="rotulo">${pontos}${esc(rotulo)}</div><div class="valor${texto ? ' texto' : ''}">${esc(valor)}</div>
     <div class="nota">${esc(nota)}</div></div>`;
@@ -1202,13 +1202,13 @@ const CARTOES = {
   destaques: { esconder: true, ha: () => haEm(todos()), desenhar: desenharDestaques },
   series: { esconder: true, ha: () => haEm(numeros.rs.lista), desenhar: desenharSeries },
   tempo: { ha: () => haEm(todos(), comData), desenhar: desenharTempo },
-  generos: { ha: () => haEm(todos(), (f) => f.generos.length), desenhar: desenharGeneros },
+  generos: { ha: () => haEm(todos(), (f) => f.generos.length), desenhar: (v) => desenharGeneros(v) },
   decadas: { ha: () => haEm(todos(), (f) => f.ano), desenhar: desenharDecadas },
   dias: { ha: () => haEm(todos(), comData), desenhar: desenharDias },
   horas: { ha: () => haEm(todos(), comData), desenhar: desenharHoras },
   realizadores: { ha: () => haEm(todos(), (f) => f.realizadores.length), desenhar: (v) => desenharPessoas(v, $('#g-realizadores'), 'realizadores', 'realizador', t.g_realizadores) },
   atores: { ha: () => haEm(todos(), (f) => f.elenco.length), desenhar: (v) => desenharPessoas(v, $('#g-atores'), 'elenco', 'ator', t.g_atores) },
-  paises: { ha: () => haEm(todos(), (f) => f.paises.length), desenhar: desenharPaises },
+  paises: { ha: () => haEm(todos(), (f) => f.paises.length), desenhar: (v) => desenharPaises(v) },
   meio: { esconder: true, ha: () => haEm(numeros.porAcabar), desenhar: desenharMeio },
   lista: { ha: () => haEm(todos()), desenhar: desenharHistorico },
 };
@@ -1222,10 +1222,14 @@ function desenharCartao(id) {
   tag.closest('.cartao').hidden = !tipo || (esconder && vazio);
   if (!tipo) return;
   tag.hidden = vazio;
-  tag.innerHTML = bolinhas(ha, tipo) + esc(t[`tag_${tipo}`]);
+  // Só as bolinhas: o nome fica para quem ouve a página e para quem passa por cima com o rato.
+  const nome = t[`tag_${tipo}`];
+  tag.innerHTML = bolinhas(ha, tipo);
+  tag.setAttribute('aria-label', nome);
+  tag.title = nome;
   if (tag.dataset.elemento) {
     tag.disabled = !(ha.filmes && ha.series); // com um só tipo, não há o que escolher
-    tag.title = tag.disabled ? '' : t.escolher_tipo;
+    if (!tag.disabled) tag.title = t.escolher_tipo;
   }
   desenharCom(vista(tipo));
 }
@@ -1264,9 +1268,20 @@ for (const b of document.querySelectorAll('[data-tempo]')) {
   });
 }
 
-function desenharGeneros({ rg, por }) {
-  linhas($('#g-generos'), rg.generos.slice(0, 10).map(([g]) => ({ nome: t.genero(g), titulos: por.generos.get(g) })), t.g_generos);
+// Os géneros e os países: todos os títulos estão em alguma linha. Os que não têm nenhum vão na
+// última. Começam por se ver só as primeiras; o botão mostra as outras.
+const inteiros = new Set();
+function linhasComTodos(id, nomeDe, semNenhum, quantas, { rg, por, titulos }) {
+  const sem = titulos.filter((f) => !f[id].length);
+  const dados = rg[id].map(([x]) => ({ nome: nomeDe(x), titulos: por[id].get(x) }));
+  if (dados.length && sem.length) dados.push({ nome: semNenhum, titulos: sem });
+  const cortar = !inteiros.has(id) && dados.length > quantas;
+  linhas($(`#g-${id}`), cortar ? dados.slice(0, quantas) : dados, t[`g_${id}`]);
+  $(`#ver-mais-${id}`).hidden = !cortar;
 }
+for (const id of ['generos', 'paises']) $(`#ver-mais-${id}`).addEventListener('click', () => { inteiros.add(id); desenharCartao(id); });
+
+const desenharGeneros = (v) => linhasComTodos('generos', t.genero, t.sem_genero, 10, v);
 
 function desenharDecadas({ rg, por, tipo }) {
   if (!rg.decadas.length) {
@@ -1299,9 +1314,7 @@ function desenharPessoas({ rg, por }, alvo, campo, papel, titulo) {
   porProcurar.push(...pessoas);
 }
 
-function desenharPaises({ rg, por }) {
-  linhas($('#g-paises'), rg.paises.slice(0, 12).map(([p]) => ({ nome: t.pais(p), titulos: por.paises.get(p) })), t.g_paises);
-}
+const desenharPaises = (v) => linhasComTodos('paises', t.pais, t.sem_pais, 12, v);
 
 // As principais estatísticas: uma linha de filmes e, por baixo, as mesmas categorias das séries.
 // O filme mais visto só existe se algum foi visto mais do que uma vez; nas séries, contam os
@@ -1407,8 +1420,8 @@ const linkFilme = (f) => {
 // "Abrir no Stremio" ou "Abrir no Nuvio", conforme a aplicação do filme.
 const textoDaApp = (f, chave) => textosDe(appDe(f))[chave];
 
-prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio'), bolinha: (f) => bolinhaDe(f) });
-$('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta(), notaSeries: origem() !== 'nuvio' }); });
+prepararRetrospetiva({ textos: () => t, esc, link: (f) => linkFilme(f), tituloAbrir: (f) => textoDaApp(f, 'abrir_stremio'), bolinha: (f) => bolinhaDe(f), cara, procurarCaras });
+$('#faixa-retro').addEventListener('click', () => { if (retro) abrirRetrospetiva(retro, { nome: nomeDaConta(), notaSeries: origem() !== 'nuvio', fuso: FUSO }); });
 
 // Em cada cartaz, a bolinha do que ele é: roxa num filme, laranja numa série.
 function bolinhaDe(f) {

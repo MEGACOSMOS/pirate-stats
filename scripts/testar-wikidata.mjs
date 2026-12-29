@@ -11,23 +11,27 @@ function verifica(nome, obtido, esperado) {
 }
 
 // Uma Wikidata a fingir: responde com os anos e os países que conhece.
-const CONHECE = { tt0317248: ['2002', 'BR'], tt0048624: ['1955', 'AT'], tt0000099: ['20', 'US'], tt0082096: ['1981', 'Q713750'], tt0117951: ['1996', 'GB Q22'], tt0903747: ['2008', ''], tt0000100: [null, 'JP FR'] };
+const CONHECE = { tt0317248: ['2002', 'BR'], tt0048624: ['1955', 'AT'], tt0000099: ['20', 'US'], tt0082096: ['1981', 'Q713750'], tt0117951: ['1996', 'GB Q22'], tt0903747: ['2008', ''], tt0000100: [null, 'JP FR'], tt15239678: ['2024', 'CA HU US IT'], tt0116282: ['1996', 'GB US'] };
 const linha = (id, ano, paises) => ({ i: { value: id }, ...(ano && { a: { value: ano } }), p: { value: paises } });
 const responde = (linhas) => new Response(JSON.stringify({ results: { bindings: linhas } }));
+const PISTAS = { tt0117951: [['e', 'GB', 2], ['l', 'en', 1]], tt0000100: [['e', 'FR', 9], ['d', 'FR', 1], ['l', 'ja', 1]],
+  tt15239678: [['e', 'US', 1], ['l', 'en', 1], ['d', 'CA', 1], ['w', 'CA', 1], ['w', 'US', 2], ['a', 'US', 8], ['a', 'GB', 3], ['a', 'FR', 3], ['a', 'SE', 2]], tt0116282: [['e', 'GB', 2], ['d', 'US', 2], ['w', 'US', 2], ['a', 'US', 18], ['a', 'SE', 1], ['l', 'en', 1]] };
+const linhasDasPistas = (ids) => ids.flatMap((id) => (PISTAS[id] || []).map(([t, c, n]) => ({ i: { value: id }, t: { value: t }, c: { value: c }, n: { value: String(n) } })));
 let pedidos = [];
 let responder = null;
 globalThis.fetch = async (endereco, opcoes) => {
   const query = opcoes.body.get('query');
   const ids = [...query.matchAll(/"(tt\d+)"/g)].map((m) => m[1]);
   pedidos.push({ endereco, opcoes, query, ids });
-  if (responder) return responder(ids);
+  if (responder) return responder(ids, query);
+  if (query.includes('P272')) return responde(linhasDasPistas(ids));
   return responde(ids.filter((id) => CONHECE[id]).map((id) => linha(id, ...CONHECE[id])));
 };
 const limpar = () => { pedidos = []; responder = null; };
 
-const DE_DEUS = { ano: 2002, paises: ['BR'] };
+const DE_DEUS = { ano: 2002, paises: { BR: 0 } };
 verifica('o que a Wikidata conhece (0 e sem países nos outros)', await daWikidata(['tt0317248', 'tt0048624', 'tt1111111']),
-  { tt0317248: DE_DEUS, tt0048624: { ano: 1955, paises: ['AT'] }, tt1111111: { ano: 0, paises: [] } });
+  { tt0317248: DE_DEUS, tt0048624: { ano: 1955, paises: { AT: 0 } }, tt1111111: { ano: 0, paises: {} } });
 const [p] = pedidos;
 verifica('um só pedido, por POST, sem cookies nem de onde vem', [pedidos.length, p.endereco, p.opcoes.method, p.opcoes.credentials, p.opcoes.referrerPolicy], [1, 'https://query.wikidata.org/sparql', 'POST', 'omit', 'no-referrer']);
 verifica('no pedido vão só os ids', [[...p.opcoes.body.keys()], p.query.replace(/"tt\d+"/g, '#').replace(/\s+/g, ' ')], [['query'],
@@ -35,9 +39,17 @@ verifica('no pedido vão só os ids', [[...p.opcoes.body.keys()], p.query.replac
   + ' OPTIONAL { ?f wdt:P577 ?d } OPTIONAL { ?f wdt:P495 ?o . OPTIONAL { ?o p:P297/ps:P297 ?x } BIND(COALESCE(?x, STRAFTER(STR(?o), "entity/")) AS ?c) } } GROUP BY ?i']);
 
 limpar();
-verifica('um ano impossível não conta', await daWikidata(['tt0000099']), { tt0000099: { ano: 0, paises: ['US'] } });
-verifica('a Alemanha Ocidental é a Alemanha; outro sem código fica com o número', await daWikidata(['tt0082096', 'tt0117951']), { tt0082096: { ano: 1981, paises: ['DE'] }, tt0117951: { ano: 1996, paises: ['GB', 'Q22'] } });
-verifica('só o ano, ou só os países', await daWikidata(['tt0903747', 'tt0000100']), { tt0903747: { ano: 2008, paises: [] }, tt0000100: { ano: 0, paises: ['JP', 'FR'] } });
+verifica('um ano impossível não conta', await daWikidata(['tt0000099']), { tt0000099: { ano: 0, paises: { US: 0 } } });
+verifica('a Alemanha Ocidental é a Alemanha; outro sem código fica com o número', await daWikidata(['tt0082096', 'tt0117951']), { tt0082096: { ano: 1981, paises: { DE: 0 } }, tt0117951: { ano: 1996, paises: { GB: 2.5, Q22: 0 } } });
+verifica('só o ano, ou só os países', await daWikidata(['tt0903747', 'tt0000100']), { tt0903747: { ano: 2008, paises: {} }, tt0000100: { ano: 0, paises: { JP: 1, FR: 2.5 } } });
+limpar();
+verifica('com vários países, pesam as produtoras, os realizadores, os argumentistas, os atores e a língua', await daWikidata(['tt15239678', 'tt0317248']), { tt15239678: { ano: 2024, paises: { CA: 2.33, HU: 0, US: 4.17, IT: 0 } }, tt0317248: DE_DEUS });
+verifica('as pistas só se pedem para esses, e também só com os ids', [pedidos.map((x) => x.ids), [...pedidos[1].opcoes.body.keys()], pedidos[1].opcoes.credentials], [[['tt15239678', 'tt0317248'], ['tt15239678']], ['query'], 'omit']);
+limpar();
+verifica('o elenco conta mais do que as produtoras (Fargo: inglesas, com atores dos Estados Unidos)', await daWikidata(['tt0116282']), { tt0116282: { ano: 1996, paises: { GB: 2.5, US: 4.89 } } });
+limpar();
+responder = (ids, query) => (query.includes('P272') ? new Response('', { status: 429 }) : responde(ids.map((id) => linha(id, ...CONHECE[id]))));
+verifica('sem as pistas, o ano serve; os países ficam por saber', await daWikidata(['tt15239678', 'tt0317248']), { tt15239678: { ano: 2024 }, tt0317248: DE_DEUS });
 limpar();
 verifica('ids de outros catálogos ou com aspas não vão', [await daWikidata(['tmdb:603', 'kitsu:1', 'tt1" } #', 'tt0317248', 'tt0317248']), pedidos.map((x) => x.ids)], [{ tt0317248: DE_DEUS }, [['tt0317248']]]);
 limpar();
@@ -59,7 +71,7 @@ const quaseTodos = async (ids) => {
 };
 responder = quaseTodos;
 let lidos = await daWikidata(muitos(600));
-verifica('600 títulos em 3 pedidos, com um a falhar', [pedidos.map((x) => x.ids.length), Object.keys(lidos).length, lidos.tt1000000, 'tt1000300' in lidos], [[250, 250, 100], 350, { ano: 1999, paises: ['US'] }, false]);
+verifica('600 títulos em 3 pedidos, com um a falhar', [pedidos.map((x) => x.ids.length), Object.keys(lidos).length, lidos.tt1000000, 'tt1000300' in lidos], [[250, 250, 100], 350, { ano: 1999, paises: { US: 0 } }, false]);
 limpar();
 responder = quaseTodos;
 maximo = 0;

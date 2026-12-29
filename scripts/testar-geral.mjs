@@ -80,13 +80,20 @@ verifica('o ano de estreia', [cinco.map((f) => f.ano), antigo.id], [[2002, 1994,
 
 // Os países: dos vários do Cinemeta (p), ficam os que a Wikidata também dá (o, os códigos).
 const paises = (p, o) => anoEPaises({ p, o }).paises;
-verifica('só o país de origem', paises(['United States', 'Japan'], ['US']), ['United States']);
-verifica('os dois, se forem mesmo os dois, pela ordem do Cinemeta', paises(['United Kingdom', 'United States', 'Japan'], ['JP', 'GB']), ['United Kingdom', 'Japan']);
-verifica('sem nenhum em comum, ficam todos', paises(['France', 'Belgium'], ['DE']), ['France', 'Belgium']);
-verifica('se a Wikidata não o conhecer ou não responder, também', [paises(['France', 'Belgium'], []), paises(['France', 'Belgium'])], [['France', 'Belgium'], ['France', 'Belgium']]);
-verifica('um só país fica como está', [paises(['Japan'], ['US']), paises([], ['US']), paises(undefined, ['US'])], [['Japan'], [], []]);
-verifica('os que já não existem, e um que não está na nossa lista', [paises(['West Germany', 'France'], ['DE']), paises(['Soviet Union', 'Italy'], ['SU']), paises(['Zimbabwe', 'Italy'], ['ZW'])], [['West Germany'], ['Soviet Union'], ['Zimbabwe']]);
-const comPaises = { f1: { p: ['United States', 'Japan'], o: ['US'] }, s1: { p: ['Canada', 'Japan'], o: ['CA', 'FR'] }, f2: { p: ['Japan'], o: ['JP'] } };
+verifica('só o país de origem', paises(['United States', 'Japan'], { US: 0 }), ['United States']);
+const DUNE_2 = ['United States', 'Canada', 'United Arab Emirates', 'Hungary', 'Italy', 'New Zealand', 'Jordan'];
+verifica('conta só no que pesa mais (Dune: Part Two não é de Itália nem do Canadá)', paises(DUNE_2, { US: 4.17, CA: 2.33, AE: 0, HU: 0, IT: 0, NZ: 1, JO: 0 }), ['United States']);
+verifica('mesmo que não seja o primeiro da lista (Fargo não é inglês)', paises(['United Kingdom', 'United States'], { GB: 2.5, US: 4.89 }), ['United States']);
+verifica('nunca em mais de um', paises(['France', 'Germany', 'Italy'], { FR: 3, DE: 3, IT: 3 }), ['France']);
+verifica('o primeiro do Cinemeta ganha se for por pouco, e só se for por pouco', [paises(['Denmark', 'United Kingdom'], { GB: 2, DK: 1.8 }), paises(['Germany', 'United States'], { DE: 1, US: 3.25 }), paises(['Italy', 'France'], { FR: 0, IT: 0 })], [['Denmark'], ['United States'], ['Italy']]);
+verifica('sem nenhum em comum, fica o primeiro', paises(['France', 'Belgium', 'Italy'], { DE: 0 }), ['France']);
+verifica('se a Wikidata não o conhecer ou não responder, também', [paises(['France', 'Belgium'], {}), paises(['France', 'Belgium', 'Italy'])], [['France'], ['France']]);
+verifica('o que a versão 1.12 guardava (só os códigos) não conta', paises(['France', 'Belgium', 'Italy'], ['IT']), ['France']);
+verifica('um só país fica como está', paises(['Japan'], { US: 0 }), ['Japan']);
+verifica('se o Cinemeta não disser nenhum, vale a Wikidata', [paises([], { US: 0 }), paises(undefined, { JP: 3, Q22: 0 }), paises([], {}), paises()], [['United States'], ['Japan'], [], []]);
+verifica('o mesmo país com dois nomes é um só', [paises(['USA', 'United States']), paises(['Occupied Palestinian Territory']), paises(['Czechia'])], [['United States'], ['Palestine'], ['Czech Republic']]);
+verifica('os que já não existem, e um que não está na nossa lista', [paises(['West Germany', 'France'], { DE: 0 }), paises(['Soviet Union', 'Italy'], { SU: 0 }), paises(['Namibia', 'Italy'], { NA: 0 }), paises([], { NA: 0 })], [['West Germany'], ['Soviet Union'], ['Namibia'], ['Namibia']]);
+const comPaises = { f1: { p: ['United States', 'Japan'], o: { US: 0 } }, s1: { p: ['Canada', 'Japan'], o: { CA: 2, FR: 0 } }, f2: { p: ['Japan'], o: { JP: 0 } } };
 const f12 = ['f1', 'f2'].map((id) => filme(id, null));
 resumoCompleto(f12, comPaises, opcoes);
 verifica('o gráfico dos países, com filmes e séries', resumoGeral(f12, resumoSeries([serie('s1', 1, null)], comPaises).lista, opcoes).paises, [['Canada', 1], ['Japan', 1], ['United States', 1]]);

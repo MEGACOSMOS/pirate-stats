@@ -119,6 +119,15 @@ export function codigoDoPais(nome) {
   }
   return codigos.get(nome);
 }
+// Um só nome (em inglês, como no Cinemeta) para cada país, a partir de outro nome ou do código.
+let nomesDosCodigos = null;
+export function nomeDoPais(nome) {
+  if (PAISES_ANTIGOS[nome]) return nome;
+  nomesDosCodigos ??= new Map(Object.entries(PAISES).reverse().map(([n, c]) => [c, n]));
+  const codigo = codigoDoPais(nome) || nome;
+  if (nomesDosCodigos.has(codigo)) return nomesDosCodigos.get(codigo);
+  try { return new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }).of(codigo) || nome; } catch { return nome; }
+}
 const PAISES_ANTIGOS = {
   'Soviet Union': ['União Soviética', 'Soviet Union', 'Union soviétique', 'Unión Soviética', 'Unione Sovietica'],
   'West Germany': ['Alemanha Ocidental', 'West Germany', 'Allemagne de l’Ouest', 'Alemania Occidental', 'Germania Ovest'],
@@ -225,7 +234,7 @@ const T = {
     g_atores: 'Atores',
     g_atores_sub: 'Entre os principais de cada título.',
     g_paises: 'Países',
-    g_paises_sub: 'De onde vem cada título.',
+    g_paises_sub: 'O país principal de cada título: cada um conta uma só vez.', sem_pais: 'País desconhecido', sem_genero: 'Sem género',
     g_destaques: 'Principais estatísticas',
     g_meio: 'Ficaram a meio',
     g_meio_sub: 'O que começaste e ainda não acabaste.',
@@ -329,6 +338,14 @@ const T = {
     retro_horas_palavra: (n) => (n === 1 ? 'hora' : 'horas'),
     retro_ao_todo: (x) => `Ao todo, ${x}`,
     retro_nota_series: 'De cada série, o Stremio só guarda a data em que a viste pela última vez: os episódios contam todos nesse ano.',
+    retro_primeiro_pre: 'O primeiro filme do ano',
+    retro_mais_que: (x, ano) => `Mais ${x} do que em ${ano}`, retro_menos_que: (x, ano) => `Menos ${x} do que em ${ano}`, retro_igual_a: (ano) => `Tantos filmes como em ${ano}`,
+    retro_mes_pre: 'O mês com mais filmes', retro_recorde: (n) => `Recorde: ${n} dias seguidos com filmes`,
+    retro_generos_todos: (n) => `${n} géneros ao todo`,
+    retro_caras_pre: 'As caras do ano', retro_no_ecra: 'No ecrã', retro_camara: 'Por trás da câmara',
+    retro_paises_pre: 'Filmes e séries de', retro_paises: (n) => `${n} países`,
+    retro_idade_pre: 'Idade de cinema', retro_idade: (n) => `${n} anos`,
+    retro_idade_nota: (ano, n) => `Metade dos títulos estreou até ${ano}. Quem tinha 18 anos nessa altura faz ${n} este ano.`,
     retro_generos_pre: 'O género que mais viste',
     retro_filme_pre: 'O filme que mais viste',
     retro_serie_pre: 'A série que mais viste',
@@ -503,7 +520,7 @@ const T = {
     g_atores: 'Actors',
     g_atores_sub: 'Among the leads of each title.',
     g_paises: 'Countries',
-    g_paises_sub: 'Where each title comes from.',
+    g_paises_sub: 'Each title’s main country: every title counts once.', sem_pais: 'Unknown country', sem_genero: 'No genre',
     g_destaques: 'Key stats',
     g_meio: 'Left halfway',
     g_meio_sub: 'What you started and haven’t finished yet.',
@@ -606,6 +623,14 @@ const T = {
     retro_horas_palavra: (n) => (n === 1 ? 'hour' : 'hours'),
     retro_ao_todo: (x) => `${x} in total`,
     retro_nota_series: 'For each series, Stremio only keeps the date you last watched it, so all of its episodes count in that year.',
+    retro_primeiro_pre: 'The first movie of the year',
+    retro_mais_que: (x, ano) => `${x} more than in ${ano}`, retro_menos_que: (x, ano) => `${x} fewer than in ${ano}`, retro_igual_a: (ano) => `As many movies as in ${ano}`,
+    retro_mes_pre: 'The month with the most movies', retro_recorde: (n) => `Record: movies ${n} days in a row`,
+    retro_generos_todos: (n) => `${n} genres in all`,
+    retro_caras_pre: 'The faces of the year', retro_no_ecra: 'On screen', retro_camara: 'Behind the camera',
+    retro_paises_pre: 'Movies and series from', retro_paises: (n) => `${n} countries`,
+    retro_idade_pre: 'Movie age', retro_idade: (n) => `${n} years`,
+    retro_idade_nota: (ano, n) => `Half of the titles came out by ${ano}. Anyone who was 18 back then turns ${n} this year.`,
     retro_generos_pre: 'Your most-watched genre',
     retro_filme_pre: 'Your most-watched movie',
     retro_serie_pre: 'Your most-watched series',
@@ -779,7 +804,7 @@ const T = {
     g_atores: 'Acteurs',
     g_atores_sub: 'Parmi les rôles principaux de chaque titre.',
     g_paises: 'Pays',
-    g_paises_sub: 'D’où vient chaque titre.',
+    g_paises_sub: 'Le pays principal de chaque titre : chacun compte une seule fois.', sem_pais: 'Pays inconnu', sem_genero: 'Sans genre',
     g_destaques: 'Principales statistiques',
     g_meio: 'Restés à mi-chemin',
     g_meio_sub: 'Ce que tu as commencé sans le finir.',
@@ -882,6 +907,14 @@ const T = {
     retro_horas_palavra: (n) => (n < 2 ? 'heure' : 'heures'),
     retro_ao_todo: (x) => `${x} au total`,
     retro_nota_series: 'Pour chaque série, Stremio ne garde que la date de ton dernier visionnage : tous les épisodes comptent cette année-là.',
+    retro_primeiro_pre: 'Le premier film de l’année',
+    retro_mais_que: (x, ano) => `${x} de plus qu’en ${ano}`, retro_menos_que: (x, ano) => `${x} de moins qu’en ${ano}`, retro_igual_a: (ano) => `Autant de films qu’en ${ano}`,
+    retro_mes_pre: 'Le mois avec le plus de films', retro_recorde: (n) => `Record : des films ${n} jours d’affilée`,
+    retro_generos_todos: (n) => `${n} genres en tout`,
+    retro_caras_pre: 'Les visages de l’année', retro_no_ecra: 'À l’écran', retro_camara: 'Derrière la caméra',
+    retro_paises_pre: 'Des films et des séries de', retro_paises: (n) => `${n} pays`,
+    retro_idade_pre: 'Âge cinéma', retro_idade: (n) => `${n} ans`,
+    retro_idade_nota: (ano, n) => `La moitié des titres est sortie au plus tard en ${ano}. Qui avait 18 ans à l’époque en a ${n} cette année.`,
     retro_generos_pre: 'Le genre que tu as le plus regardé',
     retro_filme_pre: 'Le film que tu as le plus regardé',
     retro_serie_pre: 'La série que tu as le plus regardée',
@@ -1055,7 +1088,7 @@ const T = {
     g_atores: 'Actores',
     g_atores_sub: 'Entre los protagonistas de cada título.',
     g_paises: 'Países',
-    g_paises_sub: 'De dónde viene cada título.',
+    g_paises_sub: 'El país principal de cada título: cada uno cuenta una sola vez.', sem_pais: 'País desconocido', sem_genero: 'Sin género',
     g_destaques: 'Estadísticas principales',
     g_meio: 'A medias',
     g_meio_sub: 'Lo que empezaste y aún no has terminado.',
@@ -1158,6 +1191,14 @@ const T = {
     retro_horas_palavra: (n) => (n === 1 ? 'hora' : 'horas'),
     retro_ao_todo: (x) => `${x} en total`,
     retro_nota_series: 'De cada serie, Stremio solo guarda la fecha en que la viste por última vez: todos los episodios cuentan en ese año.',
+    retro_primeiro_pre: 'La primera película del año',
+    retro_mais_que: (x, ano) => `${x} más que en ${ano}`, retro_menos_que: (x, ano) => `${x} menos que en ${ano}`, retro_igual_a: (ano) => `Tantas películas como en ${ano}`,
+    retro_mes_pre: 'El mes con más películas', retro_recorde: (n) => `Récord: ${n} días seguidos con películas`,
+    retro_generos_todos: (n) => `${n} géneros en total`,
+    retro_caras_pre: 'Las caras del año', retro_no_ecra: 'En pantalla', retro_camara: 'Detrás de la cámara',
+    retro_paises_pre: 'Películas y series de', retro_paises: (n) => `${n} países`,
+    retro_idade_pre: 'Edad de cine', retro_idade: (n) => `${n} años`,
+    retro_idade_nota: (ano, n) => `La mitad de los títulos se estrenó hasta ${ano}. Quien tenía 18 años entonces cumple ${n} este año.`,
     retro_generos_pre: 'El género que más viste',
     retro_filme_pre: 'La película que más viste',
     retro_serie_pre: 'La serie que más viste',
@@ -1331,7 +1372,7 @@ const T = {
     g_atores: 'Attori',
     g_atores_sub: 'Tra i protagonisti di ogni titolo.',
     g_paises: 'Paesi',
-    g_paises_sub: 'Da dove viene ogni titolo.',
+    g_paises_sub: 'Il paese principale di ogni titolo: ognuno conta una sola volta.', sem_pais: 'Paese sconosciuto', sem_genero: 'Senza genere',
     g_destaques: 'Statistiche principali',
     g_meio: 'Lasciati a metà',
     g_meio_sub: 'Quello che hai iniziato e non hai ancora finito.',
@@ -1434,6 +1475,14 @@ const T = {
     retro_horas_palavra: (n) => (n === 1 ? 'ora' : 'ore'),
     retro_ao_todo: (x) => `${x} in totale`,
     retro_nota_series: 'Di ogni serie Stremio conserva solo la data dell’ultima volta che l’hai vista: tutti gli episodi contano in quell’anno.',
+    retro_primeiro_pre: 'Il primo film dell’anno',
+    retro_mais_que: (x, ano) => `${x} in più rispetto al ${ano}`, retro_menos_que: (x, ano) => `${x} in meno rispetto al ${ano}`, retro_igual_a: (ano) => `Tanti film quanti nel ${ano}`,
+    retro_mes_pre: 'Il mese con più film', retro_recorde: (n) => `Record: film per ${n} giorni di fila`,
+    retro_generos_todos: (n) => `${n} generi in tutto`,
+    retro_caras_pre: 'I volti dell’anno', retro_no_ecra: 'Sullo schermo', retro_camara: 'Dietro la macchina da presa',
+    retro_paises_pre: 'Film e serie da', retro_paises: (n) => `${n} paesi`,
+    retro_idade_pre: 'Età da cinema', retro_idade: (n) => `${n} anni`,
+    retro_idade_nota: (ano, n) => `Metà dei titoli è uscita entro il ${ano}. Chi aveva 18 anni allora ne compie ${n} quest’anno.`,
     retro_generos_pre: 'Il genere che hai visto di più',
     retro_filme_pre: 'Il film che hai visto di più',
     retro_serie_pre: 'La serie che hai visto di più',
@@ -1645,6 +1694,10 @@ export function textos(lingua) {
     },
     dataLonga: (ms, fuso) => {
       const opcoes = { day: 'numeric', month: 'long', year: 'numeric' };
+      try { return new Date(ms).toLocaleDateString(local, { ...opcoes, timeZone: fuso }); } catch { return new Date(ms).toLocaleDateString(local, opcoes); }
+    },
+    diaMes: (ms, fuso) => {
+      const opcoes = { day: 'numeric', month: 'long' };
       try { return new Date(ms).toLocaleDateString(local, { ...opcoes, timeZone: fuso }); } catch { return new Date(ms).toLocaleDateString(local, opcoes); }
     },
     genero: (g) => (extra ? extra.generos[g] : GENEROS[g]?.[i]) || g,

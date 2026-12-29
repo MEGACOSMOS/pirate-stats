@@ -1,8 +1,7 @@
-// A retrospetiva do ano: uma sequência de ecrãs, como uma história. Cada ecrã diz
-// uma só coisa, em palavras de todos os dias e com as capas do que se viu: quantos
-// filmes e episódios, o género, o filme e a série mais vistos, e o perfil (o único
-// com um gráfico; os outros ficam no painel). Os números vêm de retrospetiva() (estatisticas.js);
-// aqui só se desenha.
+// A retrospetiva do ano: uma sequência de ecrãs, como uma história. Cada ecrã diz uma só coisa,
+// ao centro, em palavras de todos os dias: o primeiro filme do ano, quantos se viram, o melhor
+// mês, os géneros, o filme e a série mais vistos, as caras, os países, a idade de cinema e o
+// perfil. Os números vêm de retrospetiva() (estatisticas.js); aqui só se desenha.
 
 import { posterDe } from '/estatisticas.js';
 
@@ -14,7 +13,7 @@ const GRELHA = 'rgba(255,255,255,0.14)';
 const TINTA = '#f4f4f5';
 const TINTA_2 = '#a1a1aa';
 
-let ctx = null; // { textos(), esc, link(filme), tituloAbrir(filme), bolinha(filme) }
+let ctx = null; // { textos(), esc, link(filme), tituloAbrir(filme), bolinha(filme), cara(nome, papel), procurarCaras(pessoas) }
 let janela;
 let palco;
 let barras;
@@ -105,6 +104,7 @@ function montar() {
   $('#retro-fechar').setAttribute('aria-label', tt.retro_fechar);
   atual = -1;
   ir(0);
+  ctx.procurarCaras(carasDe(dados).map(([papel, nome]) => ({ nome, papel })));
 }
 
 function ir(i) {
@@ -142,6 +142,18 @@ function contarAte(secao) {
 // ——— Os ecrãs ———
 
 const horasDe = (r) => Math.round(r.minutos / 60);
+// Quem mais aparece nos títulos do ano: [papel, nome, em quantos, rótulo].
+const carasDe = (r) => [r.ator && ['ator', ...r.ator, t().retro_no_ecra], r.realizador && ['realizador', ...r.realizador, t().retro_camara]].filter(Boolean);
+// O que há de um género, de uma pessoa…: "3 filmes e 2 séries".
+const quantosTitulos = (lista) => {
+  const series = lista.filter((x) => x.tipo === 'series').length;
+  const filmes = lista.length - series;
+  return [filmes && t().filmes(filmes), series && t().series(series)].filter(Boolean).reduce((a, b) => t().e_tambem(a, b));
+};
+const comEstes = (r, campo, nome) => [...r.series, ...r.filmes].filter((x) => x[campo]?.includes(nome));
+// Uma lista curta, em pastilhas: [[nome, quantos]].
+const pastilhas = (lista, atraso) => `<ul class="retro-pastilhas">${lista.map(([nome, n], i) => `<li class="surgir" style="--a:${atraso + i * 0.5}">${esc(nome)} <b>${t().numero(n)}</b></li>`).join('')}</ul>`;
+
 // "34 filmes e 128 episódios" (ou só um dos dois).
 export function numerosDoAno(tt, filmes, episodios) {
   if (filmes && episodios) return tt.e_tambem(tt.filmes(filmes), tt.episodios(episodios));
@@ -168,7 +180,21 @@ function construirEcras(r) {
       </div>`,
   });
 
-  // 2. Os números: filmes e episódios lado a lado, e as horas.
+  // 2. O primeiro filme do ano.
+  const [primeiro] = r.filmes;
+  if (primeiro) {
+    lista.push({
+      tom: 'laranja',
+      html: `<p class="retro-pre surgir">${esc(tt.retro_primeiro_pre)}</p>
+        <a class="retro-top-1 surgir" style="--a:1" href="${esc(ctx.link(primeiro))}" title="${esc(ctx.tituloAbrir(primeiro))}">${capaGrande(primeiro)}
+          <span class="retro-top-nome">${esc(primeiro.nome)}</span><span class="retro-top-porque">${esc(tt.diaMes(primeiro.quando, opcoes.fuso))}</span></a>`,
+    });
+  }
+
+  // 3. Os números: filmes e episódios lado a lado, as horas, e a comparação com o ano anterior
+  // (com menos de 3 filmes nesse ano, a conta era nova).
+  const dif = r.total - r.anoAntes;
+  const comparar = r.anoAntes < 3 || !r.total ? '' : !dif ? tt.retro_igual_a(r.ano - 1) : tt[dif > 0 ? 'retro_mais_que' : 'retro_menos_que'](tt.filmes(Math.abs(dif)), r.ano - 1);
   const numeros = [r.total && [r.total, tt.filme_palavra(r.total)], r.episodios && [r.episodios, tt.episodio_palavra(r.episodios)]].filter(Boolean);
   const dias = Math.round(horas / 24);
   lista.push({
@@ -176,27 +202,75 @@ function construirEcras(r) {
     html: `<p class="retro-pre surgir">${esc(tt.retro_total_pre(r.ano))}</p>
       <div class="retro-numeros">${numeros.map(([n, palavra], i) => `<h2 class="retro-numero surgir" style="--a:${1 + i}"><span data-contar="${n}">${tt.numero(n)}</span> <small>${esc(palavra)}</small></h2>`).join('')}</div>
       ${horas ? `<p class="retro-sub surgir" style="--a:3">${esc([tt.retro_ao_todo(`${tt.numero(horas)} ${tt.retro_horas_palavra(horas)}`), dias > 1 && tt.t_dias_seguidos(tt.numero(dias))].filter(Boolean).join(' · '))}</p>` : ''}
+      ${comparar ? `<p class="retro-sub surgir" style="--a:3.5"><strong>${esc(maiuscula(comparar))}</strong></p>` : ''}
       ${filaDeCapas([...r.series.slice(0, 3), ...r.top], 4)}
       ${opcoes.notaSeries && r.episodios ? `<p class="retro-rodape surgir" style="--a:6">${esc(tt.retro_nota_series)}</p>` : ''}`,
   });
 
-  // 3. O género mais visto.
+  // 4. O mês com mais filmes, com os outros ao lado.
+  const maximo = Math.max(...r.meses);
+  if (r.total >= 3 && r.meses.filter(Boolean).length > 1) {
+    const melhor = r.meses.indexOf(maximo);
+    lista.push({
+      tom: 'verde',
+      html: `<p class="retro-pre surgir">${esc(tt.retro_mes_pre)}</p>
+        <h2 class="retro-destaque surgir" style="--a:1">${esc(maiuscula(tt.meses[melhor]))}</h2>
+        <p class="retro-sub surgir" style="--a:2">${esc(tt.filmes(maximo))}</p>
+        <div class="retro-meses surgir" style="--a:3" role="img" aria-label="${esc(r.meses.map((n, i) => `${tt.meses[i]}: ${n}`).join(', '))}">${r.meses.map((n, i) => `<span${i === melhor ? ' class="melhor"' : ''}><b>${n || ''}</b><i style="height:${Math.round((n / maximo) * 100)}%"></i><small>${esc([...tt.mesesCurtos[i]].slice(0, 3).join(''))}</small></span>`).join('')}</div>
+        ${r.sequencia >= 3 ? `<p class="retro-rodape surgir" style="--a:4">${esc(tt.retro_recorde(r.sequencia))}</p>` : ''}`,
+    });
+  }
+
+  // 5. O género mais visto, e os quatro seguintes.
   const g = r.generos[0];
   if (g) {
     lista.push({
       tom: 'laranja',
       html: `<p class="retro-pre surgir">${esc(tt.retro_generos_pre)}</p>
         <h2 class="retro-destaque surgir" style="--a:1">${esc(tt.genero(g.nome))}</h2>
-        <p class="retro-sub surgir" style="--a:2">${esc([g.filmes.length && tt.filmes(g.filmes.length), g.series.length && tt.series(g.series.length)].filter(Boolean).reduce((a, b) => tt.e_tambem(a, b)))}</p>
-        ${filaDeCapas([...g.series.slice(0, 2), ...r.top.filter((f) => g.filmes.includes(f)), ...g.filmes.filter((f) => !r.top.includes(f))], 3)}`,
+        <p class="retro-sub surgir" style="--a:2">${esc(quantosTitulos([...g.filmes, ...g.series]))}</p>
+        ${r.generos.length > 1 ? pastilhas(r.generos.slice(1, 5).map((x) => [tt.genero(x.nome), x.filmes.length + x.series.length]), 3) : ''}
+        ${filaDeCapas([...g.series.slice(0, 2), ...r.top.filter((f) => g.filmes.includes(f)), ...g.filmes.filter((f) => !r.top.includes(f))], 4)}
+        ${r.generos.length > 5 ? `<p class="retro-rodape surgir" style="--a:7">${esc(tt.retro_generos_todos(r.generos.length))}</p>` : ''}`,
     });
   }
 
-  // 4 e 5. O filme mais visto (só se algum foi visto mais do que uma vez) e a série.
+  // 6 e 7. O filme mais visto (só se algum foi visto mais do que uma vez) e a série.
   if (r.maisVistos.length) lista.push({ tom: 'magenta', html: podio(tt.retro_filme_pre, r.maisVistos, vistoVezes) });
   if (r.series.length) lista.push({ tom: 'verde', html: podio(tt.retro_serie_pre, r.series.slice(0, 4), (s) => tt.episodios(s.episodiosAno)) });
 
-  // 6. O perfil de quem vê, com o gráfico que mostra quanto há de cada um.
+  // 8. As caras: o ator e o realizador de mais títulos.
+  const caras = carasDe(r);
+  if (caras.length) {
+    lista.push({
+      tom: 'azul',
+      html: `<p class="retro-pre surgir">${esc(tt.retro_caras_pre)}</p>
+        <div class="retro-caras">${caras.map(([papel, nome, , rotulo], i) => `<div class="surgir" style="--a:${1 + i}">${ctx.cara(nome, papel)}
+          <span class="retro-resumo-rotulo">${esc(rotulo)}</span><strong>${esc(nome)}</strong><span class="retro-top-porque">${esc(quantosTitulos(comEstes(r, papel === 'ator' ? 'elenco' : 'realizadores', nome)))}</span></div>`).join('')}</div>`,
+    });
+  }
+
+  // 9. De quantos países, e os cinco com mais títulos.
+  if (r.paises.length > 1) {
+    lista.push({
+      tom: 'magenta',
+      html: `<p class="retro-pre surgir">${esc(tt.retro_paises_pre)}</p>
+        <h2 class="retro-destaque surgir" style="--a:1">${esc(tt.retro_paises(r.paises.length))}</h2>
+        ${pastilhas(r.paises.slice(0, 5).map(([p, n]) => [tt.pais(p), n]), 2)}`,
+    });
+  }
+
+  // 10. A idade de cinema, pelos anos em que estrearam os títulos.
+  if (r.idade) {
+    lista.push({
+      tom: 'laranja',
+      html: `<p class="retro-pre surgir">${esc(tt.retro_idade_pre)}</p>
+        <h2 class="retro-destaque surgir" style="--a:1">${esc(tt.retro_idade(r.idade.idade))}</h2>
+        <p class="retro-sub surgir" style="--a:2">${esc(tt.retro_idade_nota(r.idade.meio, r.idade.idade))}</p>`,
+    });
+  }
+
+  // 11. O perfil de quem vê, com o gráfico que mostra quanto há de cada um.
   if (r.perfil) {
     lista.push({
       tom: 'noite',
@@ -207,7 +281,7 @@ function construirEcras(r) {
     });
   }
 
-  // 7. O resumo, para guardar como imagem.
+  // 12. O resumo, para guardar como imagem.
   lista.push({ tom: 'violeta', html: resumoHtml(r) });
   return lista;
 }
@@ -223,7 +297,7 @@ function filaDeCapas(lista, atraso) {
   return capas.length ? `<div class="retro-fila" aria-hidden="true">${capas.map((f, i) => `<span class="surgir" style="--a:${atraso + i * 0.5}">${capaGrande(f)}</span>`).join('')}</div>` : '';
 }
 
-// O primeiro em grande e os seguintes numa lista curta. Cada um abre na sua app.
+// O primeiro em grande, ao centro, e os seguintes por baixo. Cada um abre na sua app.
 function podio(titulo, lista, detalhe) {
   const [f, ...resto] = lista;
   return `<p class="retro-pre surgir">${esc(titulo)}</p>
@@ -231,7 +305,7 @@ function podio(titulo, lista, detalhe) {
       <a class="retro-top-1 surgir" style="--a:1" href="${esc(ctx.link(f))}" title="${esc(ctx.tituloAbrir(f))}">${capaGrande(f)}
         <span class="retro-top-nome">${esc(f.nome)}</span><span class="retro-top-porque">${esc(detalhe(f))}</span></a>
       ${resto.length ? `<ol class="retro-top-resto">${resto.map((x, i) => `<li class="surgir" style="--a:${2 + i}">
-        <a href="${esc(ctx.link(x))}" title="${esc(ctx.tituloAbrir(x))}"><b>${i + 2}</b>${capaPequena(x)}<span>${esc(x.nome)}<small>${esc(detalhe(x))}</small></span></a></li>`).join('')}</ol>` : ''}
+        <a href="${esc(ctx.link(x))}" title="${esc(ctx.tituloAbrir(x))}"><b>${i + 2}</b>${capaPequena(x)}<span><span>${esc(x.nome)}</span><small>${esc(detalhe(x))}</small></span></a></li>`).join('')}</ol>` : ''}
     </div>`;
 }
 
@@ -274,9 +348,11 @@ function graficoPerfil(r) {
     n.esquerda = n.x - n.largura * [1, 0.5, 0][lado + 1];
     n.fundo = n.y + alto + LETRA * 0.4;
   }
-  // Recortado à volta dos nomes, para encostar à esquerda como o resto do ecrã.
-  const x0 = Math.floor(Math.min(...nomes.map((n) => n.esquerda)));
-  const w = Math.ceil(Math.max(...nomes.map((n) => n.esquerda + n.largura))) - x0;
+  // Recortado à volta dos nomes, com a mesma folga dos dois lados: o centro do gráfico fica no
+  // centro do ecrã.
+  const meia = Math.ceil(Math.max(...nomes.map((n) => Math.max(c - n.esquerda, n.esquerda + n.largura - c))));
+  const x0 = c - meia;
+  const w = 2 * meia;
   const h = Math.ceil(Math.max(...nomes.map((n) => n.fundo)));
 
   const arred = (x) => Math.round(x * 10) / 10;
@@ -306,23 +382,27 @@ function resumo(r) {
       r.episodios && [tt.numero(r.episodios), tt.episodio_palavra(r.episodios)],
       horas && [tt.numero(horas), tt.retro_horas_palavra(horas)],
     ].filter(Boolean),
-    genero: r.generos[0] && [tt.retro_c_genero, tt.genero(r.generos[0].nome)],
+    linhas: [
+      r.generos[0] && [tt.retro_c_genero, tt.genero(r.generos[0].nome)],
+      r.perfil && [tt.retro_perfil_pre, tt[`retro_p_${r.perfil}`]],
+      r.ator && [tt.retro_no_ecra, r.ator[0]],
+      r.idade && [tt.retro_idade_pre, tt.retro_idade(r.idade.idade)],
+    ].filter(Boolean),
     capas: [
       r.maisVistos[0] && [tt.retro_c_filme, r.maisVistos[0], vistoVezes(r.maisVistos[0])],
       r.series[0] && [tt.retro_c_serie, r.series[0], tt.episodios(r.series[0].episodiosAno)],
     ].filter(Boolean),
-    perfil: r.perfil && [tt.retro_perfil_pre, tt[`retro_p_${r.perfil}`]],
   };
 }
 
 function resumoHtml(r) {
   const tt = t();
-  const { numeros, genero, capas, perfil } = resumo(r);
+  const { numeros, linhas, capas } = resumo(r);
   return `<div class="retro-resumo surgir">
       <div class="retro-resumo-topo"><span class="retro-resumo-marca">Pirate Stats</span><span class="retro-resumo-ano">${r.ano}</span></div>
       <div class="retro-resumo-numeros">${numeros.map(([n, palavra]) => `<div><strong>${esc(n)}</strong><span>${esc(palavra)}</span></div>`).join('')}</div>
       ${capas.length ? `<div class="retro-resumo-capas">${capas.map(([rotulo, f, detalhe]) => `<div>${capaGrande(f)}<span class="retro-resumo-rotulo">${esc(rotulo)}</span><strong>${esc(f.nome)}</strong><span class="retro-resumo-rotulo">${esc(detalhe)}</span></div>`).join('')}</div>` : ''}
-      <dl class="retro-resumo-linhas">${[genero, perfil].filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <dl class="retro-resumo-linhas">${linhas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     </div>
     <div class="retro-acoes surgir" style="--a:2">
       <button class="botao" type="button" data-acao="descarregar">${esc(tt.retro_descarregar)}</button>
@@ -381,28 +461,29 @@ export async function desenharImagem(r) {
     g.fillRect(0, 0, W, H);
   }
 
-  escrever('Pirate Stats', M, 104, 400, { peso: 700, tamanho: 34, cor: TINTA_2 });
-  g.textAlign = 'right';
-  escrever('piratestats.stream', W - M, 104, 400, { cor: TINTA_2 });
-  g.textAlign = 'left';
-  escrever(r.ano, M - 8, 280, W, { peso: 800, tamanho: 200 });
-  escrever(tt.retro_capa_titulo, M, 342, W - 2 * M, { peso: 700, tamanho: 42, minimo: 30 });
+  // Tudo ao centro, em colunas iguais: centro(i, n) é o meio da coluna i de n.
+  const centro = (i, n) => M + ((W - 2 * M) / n) * (i + 0.5);
+  g.textAlign = 'center';
+  escrever('Pirate Stats · piratestats.stream', W / 2, 84, W - 2 * M, { peso: 700, tamanho: 28, cor: TINTA_2 });
+  escrever(r.ano, W / 2, 244, W, { peso: 800, tamanho: 180 });
+  escrever(tt.retro_capa_titulo, W / 2, 304, W - 2 * M, { peso: 700, tamanho: 40, minimo: 30 });
 
   // Os números, lado a lado.
-  const { numeros, genero, capas, perfil } = resumo(r);
-  const coluna = (W - 2 * M) / Math.max(2, numeros.length);
+  const { numeros, linhas, capas } = resumo(r);
   numeros.forEach(([n, palavra], i) => {
-    escrever(n, M + i * coluna, 486, coluna - 24, { peso: 800, tamanho: 96, minimo: 48 });
-    escrever(palavra, M + i * coluna, 530, coluna - 24, { tamanho: 32, minimo: 24, cor: TINTA_2 });
+    const largura = (W - 2 * M) / numeros.length - 24;
+    escrever(n, centro(i, numeros.length), 430, largura, { peso: 800, tamanho: 96, minimo: 48 });
+    escrever(palavra, centro(i, numeros.length), 474, largura, { tamanho: 32, minimo: 24, cor: TINTA_2 });
   });
 
   // O filme e a série mais vistos, com as capas. Sem nenhum, as linhas sobem.
   const imagens = await Promise.all(capas.map(([, f]) => carregarCapa(f)));
-  const LC = 270;
-  const HC = 405;
+  const LC = 230;
+  const HC = 345;
   capas.forEach(([rotulo, f, detalhe], i) => {
-    const x = M + i * 480;
-    const y = 590;
+    const meio = centro(i, capas.length);
+    const x = meio - LC / 2;
+    const y = 526;
     g.save();
     g.beginPath();
     g.roundRect(x, y, LC, HC, 24);
@@ -415,15 +496,17 @@ export async function desenharImagem(r) {
     g.beginPath();
     g.arc(x + LC - 31, y + 31, 15, 0, 2 * Math.PI);
     g.fill();
-    escrever(rotulo, x, y + HC + 44, 440, { tamanho: 26, cor: TINTA_2 });
-    escrever(f.nome, x, y + HC + 88, 440, { peso: 800, tamanho: 38, minimo: 28 });
-    escrever(detalhe, x, y + HC + 126, 440, { tamanho: 26, cor: TINTA_2 });
+    escrever(rotulo, meio, y + HC + 42, 440, { tamanho: 26, cor: TINTA_2 });
+    escrever(f.nome, meio, y + HC + 84, 440, { peso: 800, tamanho: 38, minimo: 28 });
+    escrever(detalhe, meio, y + HC + 120, 440, { tamanho: 26, cor: TINTA_2 });
   });
-  const yLinhas = capas.length ? 1212 : 680;
-  [genero, perfil].filter(Boolean).forEach(([k, v], i) => {
-    const x = M + i * 480;
-    escrever(k, x, yLinhas, 440, { tamanho: 26, cor: TINTA_2 });
-    escrever(v, x, yLinhas + 48, 440, { peso: 800, tamanho: 40, minimo: 28 });
+  // As outras, em linhas de duas; uma que fique sozinha vai para o meio.
+  const yLinhas = capas.length ? 1078 : 640;
+  linhas.forEach(([k, v], i) => {
+    const x = i === linhas.length - 1 && i % 2 === 0 ? W / 2 : centro(i % 2, 2);
+    const y = yLinhas + Math.floor(i / 2) * 128;
+    escrever(k, x, y, 440, { tamanho: 26, cor: TINTA_2 });
+    escrever(v, x, y + 46, 440, { peso: 800, tamanho: 40, minimo: 28 });
   });
   return tela;
 }

@@ -34,10 +34,12 @@ and how many are in only one. Clicking a movie opens it in the app you watched i
 **In the dashboard** (in any web browser, for Stremio, Nuvio or both)
 
 - **Pirate Rewind** — every December (and through January), a banner at the top opens a short story of your
-  year, one simple screen at a time: how many movies and episodes you watched, and the hours; your most-watched
-  genre; your most-watched movie (if you watched any more than once); your most-watched series; your pirate
-  profile (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can
-  **save as an image** to share. Add `?retrospetiva=2025` to the address to see any year.
+  year, one simple screen at a time: your first movie of the year; how many movies and episodes you watched, the
+  hours, and how that compares with the year before; your best month; your top five genres; your most-watched movie
+  (if you watched any more than once) and series; the actor and director you saw most; how many countries it all came
+  from; your movie age (how old someone who was 18 when your typical title came out is now); your pirate profile
+  (night owl, new-release hunter, marathoner…), with a chart of how much of each; and a summary you can **save as an
+  image** to share. Add `?retrospetiva=2025` to the address to see any year.
 - **The headline numbers** — movies and episodes watched, side by side, and the hours of each; how many series, what you
   watched this year, average IMDb rating, favourite genre, decade and director; from Stremio, the actual playback time
   and what you rewatched; with both apps, what's in both.
@@ -138,9 +140,11 @@ Want to see what it looks like first? There's an **[example with a made-up histo
 - **Release years**: for almost one movie in five, Cinemeta has the year of a later release (2004 for *City of God*, when
   it reached the United States). Pirate Stats compares it with the first release date on **Wikidata** and uses the
   earlier one; if Wikidata doesn't answer, Cinemeta's year stays.
-- **Countries**: Cinemeta lists every country that put money or work into a title (the United States and Japan for
-  *WALL·E*). Pirate Stats keeps the ones that **Wikidata** also gives as a country of origin; if the two have none in
-  common, or Wikidata doesn't answer, all of Cinemeta's stay.
+- **Countries**: Cinemeta lists every country that put money or work into a title (seven for *Dune: Part Two*). Pirate
+  Stats counts each title once, in its main country. It chooses among the countries that **Wikidata** also gives, by
+  where the cast, directors, writers and production companies are from and by the original language, so a few choices
+  are debatable. If Wikidata doesn't know the title or doesn't answer, Cinemeta's first one stays. Titles with no known
+  country are in a row of their own.
 - **Titles from catalogues with ids other than IMDb's** (TMDB, for example) get their details only when the app recorded
   the IMDb id of what you played. Without it they still count, with just their name, and could count twice if you also
   watched them from another catalogue.

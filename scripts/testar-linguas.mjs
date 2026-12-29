@@ -6,7 +6,7 @@ import { DE_OUTRO } from '../public/textos-partilha.js';
 
 const base = textos('pt');
 // Ferramentas com argumentos próprios (datas, códigos…), testadas à parte mais abaixo.
-const FERRAMENTAS = new Set(['mesAno', 'dataLonga', 'genero', 'pais', 'periodo', 'hora', 'noDia', 'numero', 'decimal']);
+const FERRAMENTAS = new Set(['mesAno', 'dataLonga', 'diaMes', 'genero', 'pais', 'periodo', 'hora', 'noDia', 'numero', 'decimal']);
 const TAMANHOS = { c_vazio: 4, c_painel: 5, c_sessao: 6, ordens: 4, meses: 12, mesesCurtos: 12, dias: 7, diasCurtos: 7, periodos: 4, retro_eixos: 5 };
 let falhas = 0;
 const falha = (l, msg) => { falhas++; console.log(`FALHA [${l}] ${msg}`); };
@@ -29,7 +29,7 @@ for (const l of Object.keys(LINGUAS)) {
     }
     if (TAMANHOS[chave] && v.length !== TAMANHOS[chave]) falha(l, `"${chave}" tem ${v.length} elementos, devia ter ${TAMANHOS[chave]}`);
   }
-  if (/undefined/.test(t.mesAno('2026-03') + t.mesAno('2026-12', true) + t.dataLonga(Date.UTC(2026, 8, 12), 'Europe/Lisbon'))) falha(l, 'datas com falhas');
+  if (/undefined/.test(t.mesAno('2026-03') + t.mesAno('2026-12', true) + t.dataLonga(Date.UTC(2026, 8, 12), 'Europe/Lisbon') + t.diaMes(Date.UTC(2026, 8, 12), 'Europe/Lisbon'))) falha(l, 'datas com falhas');
   for (let d = 0; d < 7; d++) if (!t.noDia(d)) falha(l, `noDia(${d}) vazio`);
   for (const h of [3, 9, 15, 22]) if (!t.periodo(h) || !t.hora(h)) falha(l, `hora/período ${h} vazio`);
   if (t.genero('Drama') === undefined || t.genero('Sci-Fi') === 'Sci-Fi' && !['en', 'pl'].includes(l)) falha(l, `géneros por traduzir`);

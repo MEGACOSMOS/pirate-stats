@@ -2,7 +2,7 @@
 // navegador) como pela extensão que corre no Cloudflare (src/worker.js), por
 // isso não pode depender de nada que só exista num dos lados.
 
-import { codigoDoPais } from './textos.js';
+import { codigoDoPais, nomeDoPais } from './textos.js';
 
 const DIAS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -626,12 +626,18 @@ export function resumirMeta(meta) {
 // apresentação, na Wikidata (metas[id].w, de wikidata.js).
 const anoDe = (m) => (m.w && !(m.a < m.w) ? m.w : m.a);
 
-// Os países de origem. O Cinemeta dá todos os que puseram dinheiro ou trabalho num título
-// ("WALL·E", Estados Unidos e Japão): ficam os que a Wikidata também dá (metas[id].o, os
-// códigos deles). Sem nenhum em comum, ou se ela não o conhecer, ficam todos.
-function paisesDe({ p = [], o = [] }) {
-  const origem = p.length > 1 ? p.filter((x) => o.includes(codigoDoPais(x))) : p;
-  return origem.length ? origem : p;
+// O país de cada título: um só, para que as contas somem certo. O Cinemeta dá todos os que
+// puseram dinheiro ou trabalho nele ("Dune: Part Two", sete). Dos que a Wikidata também dá
+// (metas[id].o, { código: peso }), fica o que pesa mais; o primeiro da lista do Cinemeta tem uma
+// pequena vantagem. Se ela não conhecer o título, ou não derem nenhum em comum, fica esse.
+const VANTAGEM = 0.25;
+function paisesDe({ p = [], o }) {
+  const pesos = o && !Array.isArray(o) ? o : {}; // até à versão 1.12, era só a lista dos códigos
+  const nomes = [...new Set(p.map(nomeDoPais))];
+  const comuns = nomes.length ? nomes.filter((x) => codigoDoPais(x) in pesos) : Object.keys(pesos).filter((c) => /^[A-Z]{2}$/.test(c)).map(nomeDoPais);
+  if (!comuns.length) return nomes.slice(0, 1);
+  const pesoDe = (x) => pesos[codigoDoPais(x)] + (x === nomes[0] ? VANTAGEM : 0);
+  return [...comuns].sort((a, b) => pesoDe(b) - pesoDe(a)).slice(0, 1);
 }
 export const anoEPaises = (m = {}) => ({ ano: anoDe(m), paises: paisesDe(m) });
 
@@ -757,7 +763,16 @@ function perfilDe(doAno, ano) {
   };
   const tracos = PERFIS.map(([nome, nota]) => ({ nome, valor: nota(indicadores) }));
   const [maior] = tracos.filter((x) => x.valor >= 1).sort((a, b) => b.valor - a.valor);
-  return { perfil: maior?.nome || 'ecletico', tracos };
+  return { perfil: maior?.nome || 'ecletico', tracos, sequencia };
+}
+
+// A idade de cinema: a de quem tinha 18 anos quando estreou o título do meio (metade é mais
+// antiga, metade mais recente). Com menos de 5 títulos não diz nada.
+function idadeDeCinema(titulos, ano) {
+  const anos = titulos.map((x) => x.ano).filter((a) => a && a <= ano).sort((a, b) => a - b);
+  if (anos.length < 5) return null;
+  const meio = anos[Math.floor((anos.length - 1) / 2)];
+  return { meio, idade: 18 + ano - meio };
 }
 
 // Tudo o que a retrospetiva mostra de um ano. `vistos` tem de vir de
@@ -785,10 +800,21 @@ export function retrospetiva(vistos, ano, { fuso = 'UTC', series = [] } = {}) {
   const titulos = (g) => g.filmes.length + g.series.length;
 
   const top = [...filmes].sort((a, b) => b.vezes - a.vezes || (b.nota || 0) - (a.nota || 0) || b.quando - a.quando);
+  const meses = Array(12).fill(0); // filmes em cada mês
+  for (const { p } of doAno) meses[p.mes - 1] += 1;
+  const todos = [...filmes, ...seriesDoAno];
+  const { realizadores, atores, paises } = porCategoria(todos.map((x) => ({ generos: [], realizadores: [], elenco: [], paises: [], ...x })));
   return {
     ano,
     filmes,
     total: filmes.length,
+    anoAntes: vistos.filter((f) => f.quando && partes(f.quando, fuso).ano === ano - 1).length,
+    meses,
+    // Só é "o mais visto" quem aparece em mais do que um título.
+    ator: atores[0]?.[1] > 1 ? atores[0] : null,
+    realizador: realizadores[0]?.[1] > 1 ? realizadores[0] : null,
+    paises,
+    idade: idadeDeCinema(todos, ano),
     series: seriesDoAno,
     episodios: seriesDoAno.reduce((n, s) => n + s.episodiosAno, 0),
     minutos: filmes.reduce((n, f) => n + (f.minutos || 0), 0) + seriesDoAno.reduce((n, s) => n + s.episodiosAno * (s.minutos || 0), 0),
@@ -796,6 +822,6 @@ export function retrospetiva(vistos, ano, { fuso = 'UTC', series = [] } = {}) {
     // Os mais vistos: só há se algum foi visto mais do que uma vez.
     maisVistos: top.filter((f) => f.vezes > 1).slice(0, 4),
     top: top.slice(0, 5),
-    ...(filmes.length >= 3 ? perfilDe(doAno, ano) : { perfil: null, tracos: [] }), // com menos filmes não diz nada
+    ...(filmes.length >= 3 ? perfilDe(doAno, ano) : { perfil: null, tracos: [], sequencia: 0 }), // com menos filmes não diz nada
   };
 }

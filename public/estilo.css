@@ -258,22 +258,21 @@ form.login .servico { justify-self: center; }
 .ponto { width: var(--bola); height: var(--bola); border-radius: 50%; background: var(--cor); flex: none; }
 .ponto.fora { background: none; box-shadow: inset 0 0 0 1.5px var(--cor); }
 .bolinhas { display: inline-flex; flex: none; gap: calc(var(--bola) * 13 / 114); }
-/* Do que trata o elemento: filmes, séries ou os dois. Se tiver dos dois, clica-se para escolher. */
+/* Do que trata o elemento: filmes, séries ou os dois. São só as bolinhas (com o nome, só no
+   cabeçalho). Se tiver dos dois, clica-se para escolher. */
 .tag {
-  position: relative; display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; padding: 3px 10px; border: 0; border-radius: 999px;
+  position: relative; display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; padding: 6px 7px; border: 0; border-radius: 999px;
   vertical-align: 2px; background: var(--cartao-2); color: var(--tinta-2); font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1.5; white-space: nowrap;
 }
-.tag .bolinhas { margin-right: 2px; }
+.topo .tag .bolinhas { margin-right: 2px; }
 .tag:is(button):enabled { cursor: pointer; }
 .tag:is(button):enabled::before { content: ""; position: absolute; inset: -8px -4px; } /* mais fácil de acertar com o dedo */
-.tag:is(button):enabled:not(.pontos)::after {
+.topo .tag::after {
   content: ""; width: 5px; height: 5px; margin: -3px 1px 0 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
 }
 .tag:is(button):enabled:hover, .tag[aria-expanded="true"] { background: var(--destaque-suave); color: var(--tinta); }
-/* Nos quadradinhos, só as bolinhas */
-.tag.pontos { float: right; margin: -3px -6px 2px 6px; padding: 6px 7px; }
-.tag.pontos .bolinhas { margin-right: 0; }
-@media (max-width: 760px) { .tag.pontos { margin: -7px -11px 0 2px; } }
+.tile .tag { float: right; margin: -3px -6px 2px 6px; }
+@media (max-width: 760px) { .tile .tag { margin: -7px -11px 0 2px; } }
 .menu-tipo {
   --bola: 12px;
   position: absolute; z-index: 40; display: grid; gap: 2px; width: max-content; min-width: 200px; max-width: calc(100% - 16px); padding: 6px;
@@ -284,9 +283,8 @@ form.login .servico { justify-self: center; }
   font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer;
 }
 .menu-tipo button:hover, .menu-tipo button:focus-visible { background: var(--destaque-suave); }
-/* Cada bolinha fica por cima da sua no "Filmes e séries", e os textos alinhados. */
+/* As bolinhas encostadas à esquerda e os textos alinhados. */
 .menu-tipo .bolinhas { width: calc(var(--bola) * (2 + 13 / 114)); margin-right: 6px; }
-.menu-tipo .de-series:only-child { margin-left: auto; }
 .menu-tipo button[aria-checked="true"] { font-weight: 650; }
 .menu-tipo button[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: 16px; }
 
@@ -504,8 +502,8 @@ dialog.retro::backdrop { background: #121214; }
 .retro-palco { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; }
 .retro-ecra {
   --g1: rgba(124, 92, 240, 0.45); --g2: rgba(226, 77, 139, 0.22);
-  position: relative; display: none; flex-direction: column; justify-content: center; min-height: 100%; overflow: hidden;
-  padding: 72px max(76px, calc((100% - 900px) / 2)) 40px;
+  position: relative; display: none; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  min-height: 100%; overflow: hidden; padding: 64px max(76px, calc((100% - 900px) / 2)); /* a mesma folga em cima e em baixo */
   background: radial-gradient(60% 55% at 0% 0%, var(--g1), transparent 72%), radial-gradient(55% 55% at 100% 100%, var(--g2), transparent 72%), #121214;
 }
 .retro-ecra.ativo { display: flex; }
@@ -516,15 +514,15 @@ dialog.retro::backdrop { background: #121214; }
 .retro-ecra[data-tom="magenta"] { --g1: rgba(226, 77, 139, 0.4); --g2: rgba(124, 92, 240, 0.26); }
 @media (max-width: 700px) {
   .retro-seta { display: none; }
-  .retro-ecra { padding: 64px 20px 32px; justify-content: flex-start; }
+  .retro-ecra { padding: 64px 20px; }
 }
 
 /* Letras */
 .retro-pre { margin: 0 0 6px; color: #c4c4cc; font-weight: 600; font-size: 1.05rem; }
-.retro-numeros { display: flex; flex-wrap: wrap; gap: 8px 56px; }
+.retro-numeros { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 56px; }
 .retro-numero { margin: 0; font-size: clamp(3.5rem, 13vw, 7rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1; }
 .retro-numero small { font-size: 0.3em; letter-spacing: 0; color: #d4d4d8; }
-.retro-sub { margin: 10px 0 0; color: #d4d4d8; font-size: 1.1rem; }
+.retro-sub { max-width: 34em; margin: 10px 0 0; color: #d4d4d8; font-size: 1.1rem; text-wrap: balance; }
 .retro-ano, .retro-destaque {
   background: linear-gradient(120deg, #c5bdff, #ff8fc0 55%, #ffb37a); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -536,36 +534,60 @@ dialog.retro::backdrop { background: #121214; }
 .retro-dica-nav { margin: 28px 0 0; color: #a1a1aa; font-size: 0.92rem; }
 .retro-rodape { margin: 14px 0 0; color: #a1a1aa; font-size: 0.85rem; }
 
-/* Capa: uma parede de capas, inclinada, a deslizar devagar */
+/* Capa: uma parede de capas, inclinada, a deslizar devagar, mais apagada atrás das letras */
 .retro-capa { position: relative; z-index: 1; max-width: 640px; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.75); }
 .retro-parede {
-  position: absolute; inset: -20% -10% -20% 40%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px;
-  opacity: 0.5; transform: rotate(-8deg); animation: retro-deriva 40s linear infinite alternate;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%); mask-image: linear-gradient(90deg, transparent, #000 40%);
+  position: absolute; inset: -20% -10%; display: grid; grid-template-columns: repeat(9, 1fr); gap: 12px;
+  opacity: 0.45; transform: rotate(-8deg); animation: retro-deriva 40s linear infinite alternate;
 }
+.retro-ecra:has(.retro-parede)::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 50%, rgba(18, 18, 20, 0.92) 20%, rgba(18, 18, 20, 0.25)); }
 .retro-parede img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; }
 @keyframes retro-deriva { to { transform: rotate(-8deg) translateY(-14%); } }
-@media (max-width: 700px) { .retro-parede { inset: -10% -30% 40% -10%; opacity: 0.32; -webkit-mask-image: linear-gradient(180deg, #000, transparent); mask-image: linear-gradient(180deg, #000, transparent); } .retro-capa { margin-top: 40vh; } }
+@media (max-width: 700px) { .retro-parede { inset: -10% -30%; grid-template-columns: repeat(5, 1fr); } .retro-ecra:has(.retro-parede)::after { background: radial-gradient(110% 38% at 50% 50%, rgba(18, 18, 20, 0.92) 30%, rgba(18, 18, 20, 0.25)); } }
 
 /* Uma fila de capas, só para ilustrar */
-.retro-fila { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 36px; }
+.retro-fila { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; margin-top: 32px; }
+.retro-fila > span { width: min(calc((100% - 70px) / 6), 17vh); }
 .retro-fila .retro-capa-filme { border-radius: 12px; }
 .retro-fila .retro-capa-filme > span { padding: 8px; font-size: 0.75rem; }
-@media (max-width: 700px) { .retro-fila { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 26px; } }
+@media (max-width: 700px) { .retro-fila { gap: 10px; margin-top: 24px; } .retro-fila > span { width: min(calc((100% - 20px) / 3), 14vh); } }
+
+/* Listas curtas, em pastilhas (géneros e países) */
+.retro-pastilhas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
+.retro-pastilhas li { padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-weight: 600; }
+.retro-pastilhas b { margin-left: 4px; color: #c5bdff; }
+
+/* Os meses: doze barras, a do melhor a cores */
+.retro-meses { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(4px, 1vw, 12px); width: min(640px, 100%); height: clamp(150px, 30vh, 240px); margin-top: 32px; }
+.retro-meses span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-height: 0; }
+.retro-meses i { flex: 0 1 auto; width: min(100%, 26px); border-radius: 4px 4px 0 0; background: rgba(255, 255, 255, 0.24); }
+.retro-meses .melhor i { background: linear-gradient(180deg, #ff8fc0, #8f84ea); }
+.retro-meses b { font-size: 0.85rem; color: #d4d4d8; }
+.retro-meses small { margin-top: 6px; color: #a1a1aa; font-size: 0.75rem; }
+.retro-meses .melhor small, .retro-meses .melhor b { color: #fff; font-weight: 700; }
+
+/* As caras do ano */
+.retro-caras { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px clamp(28px, 8vw, 96px); width: 100%; margin-top: 24px; }
+.retro-caras > div { display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(240px, 100%); }
+.retro-caras .cara { width: clamp(130px, 24vh, 200px); height: clamp(130px, 24vh, 200px); margin-bottom: 10px; font-size: 3rem; }
+.retro-caras strong { font-size: 1.4rem; font-weight: 800; line-height: 1.15; }
 
 /* O filme e a série mais vistos */
-.retro-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px; margin-top: 16px; }
-.retro-top-1 { display: flex; flex-direction: column; gap: 8px; width: min(250px, 62vw); color: inherit; text-decoration: none; }
+.retro-top { display: flex; flex-direction: column; align-items: center; gap: 24px; width: 100%; margin-top: 12px; }
+.retro-top-1 { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(460px, 100%); color: inherit; text-decoration: none; }
+.retro-top-1 .retro-capa-filme { width: min(230px, 56vw, 28vh); margin-bottom: 6px; }
 .retro-capa-filme, .retro-capa-mini { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; background: #26262a; }
 .retro-capa-filme { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
 .retro-capa-filme > span { position: absolute; inset: auto 0 0; padding: 12px; font-weight: 700; }
 .retro-capa-filme img, .retro-capa-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .retro-top-nome { font-size: 1.4rem; font-weight: 800; line-height: 1.15; }
 .retro-top-porque { color: #d4d4d8; }
-.retro-top-resto { flex: 1; min-width: 240px; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.retro-top-resto a { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 12px; color: inherit; text-decoration: none; font-weight: 600; }
+.retro-top-resto { display: flex; justify-content: center; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.retro-top-resto li { flex: 0 1 200px; min-width: 0; }
+.retro-top-resto a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; color: inherit; text-decoration: none; font-weight: 600; line-height: 1.25; }
+.retro-top-resto a > span:last-child > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .retro-top-resto a:hover, .retro-top-1:hover .retro-top-nome { color: #c5bdff; }
-.retro-top-resto b { flex: none; width: 1.4em; font-size: 1.4rem; color: #a1a1aa; }
+.retro-top-resto b { font-size: 1.1rem; color: #a1a1aa; }
 .retro-top-resto small { display: block; color: #a1a1aa; font-size: 0.88rem; font-weight: 500; }
 .retro-capa-mini { width: 42px; flex: none; border-radius: 6px; }
 .retro-capa-mini .no-cartaz { --bola: 9px; top: 4px; right: 4px; }
@@ -575,20 +597,26 @@ dialog.retro::backdrop { background: #121214; }
   width: min(560px, 100%); margin: 0 auto; padding: 26px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 28px;
   background: linear-gradient(150deg, rgba(124, 92, 240, 0.38), rgba(226, 77, 139, 0.2) 60%, rgba(231, 102, 36, 0.22)), #1a1a1e;
 }
-.retro-resumo-topo { display: flex; justify-content: space-between; align-items: baseline; }
+.retro-resumo-topo { display: flex; justify-content: center; align-items: baseline; gap: 12px; }
 .retro-resumo-marca { color: #d4d4d8; font-weight: 700; }
 .retro-resumo-ano { font-size: 3rem; font-weight: 900; letter-spacing: -0.05em; line-height: 1; }
-.retro-resumo-numeros { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-top: 14px; }
+.retro-resumo-numeros { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 6px 28px; margin-top: 14px; }
 .retro-resumo-numeros strong { display: block; font-size: 2.1rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
 .retro-resumo-numeros span, .retro-resumo-rotulo { color: #a1a1aa; font-size: 0.85rem; }
-.retro-resumo-capas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 18px; }
-.retro-resumo-capas > div { display: flex; flex-direction: column; min-width: 0; }
-.retro-resumo-capas .retro-capa-filme { width: 100%; max-width: 190px; margin-bottom: 8px; border-radius: 12px; }
+.retro-resumo-capas { display: flex; justify-content: center; gap: 20px; margin-top: 18px; }
+.retro-resumo-capas > div { flex: 0 1 50%; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.retro-resumo-capas .retro-capa-filme { width: min(100%, 150px, 16vh); margin-bottom: 8px; border-radius: 12px; }
 .retro-resumo-capas strong { font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
-.retro-resumo-linhas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 18px 0 0; }
+.retro-resumo-linhas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 20px; margin: 18px 0 0; }
+.retro-resumo-linhas > div { flex: 0 1 calc(50% - 10px); min-width: 0; }
 .retro-resumo-linhas dt { color: #a1a1aa; font-size: 0.85rem; }
 .retro-resumo-linhas dd { margin: 0; font-size: 1.15rem; font-weight: 800; overflow-wrap: anywhere; }
 .retro-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
+/* Num ecrã baixo e largo (um portátil), as capas ficam ao lado das linhas, para caber tudo */
+@media (max-height: 790px) and (min-width: 760px) {
+  .retro-resumo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 0 28px; width: min(820px, 100%); }
+  .retro-resumo-topo, .retro-resumo-numeros { grid-column: 1 / -1; }
+}
 
 /* O gráfico do perfil */
 .retro-radar { margin-top: 22px; }

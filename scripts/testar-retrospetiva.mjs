@@ -1,6 +1,6 @@
 // Confirma as contas da retrospetiva do ano (bun scripts/testar-retrospetiva.mjs):
 // quando aparece, que filmes e episódios entram, o género, o filme e a série
-// mais vistos e o perfil de quem vê.
+// mais vistos, os meses, as caras, os países, a idade de cinema e o perfil de quem vê.
 import { anoDaRetrospetiva, retrospetiva, resumoCompleto, resumoSeries } from '../public/estatisticas.js';
 
 let falhas = 0;
@@ -52,6 +52,13 @@ verifica('filme mais visto', r.maisVistos.map((f) => [f.nome, f.vezes]), [['Film
 verifica('os do ano para a imagem: o mais visto e depois os de melhor nota', r.top.slice(0, 2).map((f) => f.nome), ['Filme 4', 'Filme 2']);
 verifica('horas: cada filme uma vez', r.minutos, 100 * 3 + 180 + 85 + 100);
 verifica('sem séries', [r.series, r.episodios], [[], 0]);
+verifica('os filmes de cada mês', r.meses, [1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+verifica('os do ano anterior, para comparar', r.anoAntes, 2);
+verifica('os dias seguidos com filmes', r.sequencia, 3);
+verifica('o ator e o realizador de mais títulos', [r.ator, r.realizador], [['Ator X', 6], ['Realizador A', 5]]);
+verifica('os países', r.paises, [['Portugal', 6]]);
+verifica('a idade de cinema: 18 anos quando estreou o título do meio (1959, 2010 ×4, 2026)', r.idade, { meio: 2010, idade: 34 });
+verifica('sem ninguém em dois títulos não há caras', [retrospetiva(vistos.slice(0, 1), 2026, { fuso: LX })].map((x) => [x.ator, x.realizador, x.idade]), [[null, null, null]]);
 verifica('sem filmes revistos não há filme mais visto', retrospetiva(vistos.filter((f) => f.vezes === 1), 2026, { fuso: LX }).maisVistos, []);
 
 // ——— As séries do ano ———
@@ -112,7 +119,7 @@ verifica('sem perfil não há traços', soSeries.tracos, []);
 
 // Um ano sem nada não rebenta.
 const vazio = retrospetiva([], 2026, { fuso: LX });
-verifica('ano vazio', [vazio.total, vazio.episodios, vazio.generos, vazio.maisVistos, vazio.perfil], [0, 0, [], [], null]);
+verifica('ano vazio', [vazio.total, vazio.episodios, vazio.generos, vazio.maisVistos, vazio.perfil, vazio.ator, vazio.paises, vazio.idade, vazio.sequencia], [0, 0, [], [], null, null, [], null, 0]);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
 process.exit(falhas ? 1 : 0);

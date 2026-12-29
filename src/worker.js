@@ -39,7 +39,7 @@ import interExt800 from './fontes/inter-ext-800.ttf';
 
 export { SessaoNuvio } from './sessao-nuvio.js';
 
-const VERSAO = '1.12.0';
+const VERSAO = '1.13.0';
 const PREFIXO = 'mvest:';
 const CINEMETA = 'https://v3-cinemeta.strem.io/meta/';
 // Pedidos ao Cinemeta por pedido à extensão (o Cloudflare deixa 50 no total).
